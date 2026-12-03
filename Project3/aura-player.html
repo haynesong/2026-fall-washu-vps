@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Aura Timer</title>
+<title>Aura Player</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; background: #1E1E1E; }
@@ -149,6 +149,36 @@
   .p-ctrls .pp { width: 6.4cqh; height: 6.4cqh; font-size: 2.4cqh; }
   .p-bar { font-size: 2cqh; gap: 1.6cqh; color: rgba(255,255,255,0.55); }
   .p-track { height: 0.6cqh; background: rgba(255,255,255,0.2); }
+
+  :root { --tint: #9EA7F5; }
+
+  /* split screen while music plays: words and controls on the left, the orb on the right */
+  .clock { transition: opacity 1s ease, filter 1s ease, padding 1s ease, align-items 1s ease; }
+  .mode-music .clock { align-items: flex-start; justify-content: flex-start; padding: 15cqh 0 0 12cqw; }
+  .mode-music .c-time { font-size: 27cqh; color: #fff; transition: font-size 1s ease; }
+  .mode-music .c-time small { display: none; }
+  .mode-music .c-quote { margin-top: 3cqh; max-width: 38cqw; text-align: left; font-size: 3.4cqh; }
+  .mode-music .top-label.mood { text-align: left; padding-left: 12cqw; }
+  .mode-music .player { left: 12cqw; right: 50cqw; bottom: 8cqh; grid-template-columns: auto 1fr auto; }
+  .mode-music .p-mood { display: none; }
+  body.night .mode-music .c-time, body.night.mode-music .c-time { color: #fff; }
+
+
+  /* alignment: AM/PM hangs outside so the digits themselves are centered;
+     in music mode the digits' left edge lines up with the mood, quote and player */
+  .c-time { position: relative; }
+  .c-time small { position: absolute; left: 100%; bottom: 0.08em; white-space: nowrap; }
+  .mode-music .c-time { margin-left: -0.09em; }
+  .mode-music .clock { padding-top: 13cqh; }
+  .mode-music .top-label.mood { top: 6cqh; }
+  .mode-music .c-quote { margin-top: 2.2cqh; }
+  .mode-music .player { left: 12cqw; right: 48cqw; }
+
+  /* morph: sizes/positions are animated by script, so turn off the CSS jumps; player glides in */
+  .c-time, .c-time small, .c-quote, .clock, .top-label.mood { transition: opacity 1s ease, filter 1s ease; }
+  .player { transition: opacity 0.9s ease 0.25s, transform 1.1s cubic-bezier(0.65, 0, 0.35, 1), filter 1s ease; }
+  .mode-clock .player { transform: translateY(4cqh); transition: opacity 0.4s ease, transform 0.8s ease, filter 1s ease; }
+  .c-quote { transition: opacity 1.2s ease; }
 </style>
 </head>
 <body>
@@ -396,7 +426,7 @@ resize(); addEventListener('resize', resize);
 const FRAG = `precision highp float;
 uniform vec2 res; uniform float t, flash, pulse, bass, mid, treble, level;
 uniform vec3 nMain, nGlow, nSpark, oMain, oGlow, oSpark; uniform float reveal; uniform float spec[24]; uniform float beats[6]; uniform float mt, sparkle, jitter;
-uniform sampler2D uDye; uniform float useDye; uniform float scale; uniform float night;
+uniform sampler2D uDye; uniform float useDye; uniform float scale; uniform float night; uniform float orbX;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
@@ -405,7 +435,7 @@ float specAt(float a){ float x = abs(a)/3.14159*23.; float s = 0.;
   for (int i = 0; i < 24; i++){ float w = max(0., 1. - abs(x - float(i))); s += spec[i]*w; } return s; }
 void main(){
   vec2 uv = gl_FragCoord.xy / res; float asp = res.x/res.y;
-  vec2 p = uv; p.x *= asp; vec2 c = vec2(0.5*asp, 0.47); vec2 q = p - c;
+  vec2 p = uv; p.x *= asp; vec2 c = vec2(orbX*asp, 0.47); vec2 q = p - c;
   float r = length(q), a = atan(q.y, q.x);
   // color change: the new color grows out of the middle and pushes the old one outward
   float inside = smoothstep(reveal + 0.28, reveal - 0.28, r);   // wide, soft boundary between old and new color
@@ -483,7 +513,7 @@ gl.bindAttribLocation(prog, 0, 'p'); gl.linkProgram(prog); gl.useProgram(prog);
 gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
 const quadBuf = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
 gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-const U = {}; ['res','t','flash','pulse','bass','mid','treble','level','nMain','nGlow','nSpark','oMain','oGlow','oSpark','reveal','spec','beats','mt','sparkle','jitter','uDye','useDye','scale','night'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+const U = {}; ['res','t','flash','pulse','bass','mid','treble','level','nMain','nGlow','nSpark','oMain','oGlow','oSpark','reveal','spec','beats','mt','sparkle','jitter','uDye','useDye','scale','night','orbX'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
 
 
 /* =========================================================
@@ -565,7 +595,7 @@ ${body}`));
     get tex() { return dye.r.tex; },
     reset: init,
     update(dt, colors, playing) {
-      const [cm, cg, cs] = colors, cx = 0.5, cy = 0.47;
+      const [cm, cg, cs] = colors, cx = orbX, cy = 0.47;
       // three pour points circle the aura; they speed up with the mood and the bass
       const n = 3, rad = 0.2 + 0.06 * A.bass, amt = FLUID.POUR * (playing ? 0.6 + A.level : 0.35) * Math.min(1, dt * 60);   // same amount per second at any frame rate
       for (let i = 0; i < n; i++) {
@@ -647,13 +677,32 @@ function updateClock() {
     $('cQuote').style.opacity = 0; setTimeout(() => { $('cQuote').textContent = w.quote; $('cQuote').style.opacity = 1; }, 500);
   }
 }
-let radial = false, nightMode = false, nightAmt = 0;
+/* morph between clock and player layouts: measure where each piece is, switch layout,
+   then animate every piece from its old spot/size to its new one (FLIP technique) */
+const MORPH_MS = 1100, MORPH_EASE = 'cubic-bezier(0.65, 0, 0.35, 1)';
+function morphTo(m) {
+  const els = ['#cTime', '#cQuote', '#moodTop'].map(q => document.querySelector(q));
+  const before = els.map(e => e.getBoundingClientRect());
+  document.body.classList.toggle('mode-clock', m === 'clock');
+  document.body.classList.toggle('mode-music', m === 'music');
+  els.forEach((e, i) => {
+    const a = before[i], b = e.getBoundingClientRect();
+    if (!b.width || !a.width) return;
+    const sx = a.width / b.width, sy = a.height / b.height, dx = a.left - b.left, dy = a.top - b.top;
+    e.style.transformOrigin = '0 0'; e.style.transition = 'none';
+    e.style.transform = `translate(${dx}px, ${dy}px) scale(${e.id === 'cTime' ? sy : 1})`;
+    e.getBoundingClientRect();                                 // commit the starting position
+    e.style.transition = `transform ${MORPH_MS}ms ${MORPH_EASE}`;
+    e.style.transform = 'none';
+  });
+}
+let radial = false, nightMode = false, nightAmt = 0, orbX = 0.5;
 function setNight(on) {
   nightMode = on; document.body.classList.toggle('night', on);
   $('nightBtn').textContent = on ? 'Day' : 'Night';
 }
 function setMode(m) {
-  mode = m; document.body.classList.toggle('mode-clock', m === 'clock'); document.body.classList.toggle('mode-music', m === 'music');
+  mode = m; morphTo(m);
   if (m === 'clock') { if (running) toggle(); clockKey = null; updateClock(); }
 }
 
@@ -661,6 +710,7 @@ function setAura(name, withQuote) {
   if (typeof radial !== 'undefined') radial = (typeof mode !== 'undefined' && mode === 'clock');
   const [m, g, s] = colorsNow(); from = { main: rgbHex(m), glow: rgbHex(g), spark: rgbHex(s) };
   auraName = name; to = AURAS[name]; blend = 0; flash = 1;
+  document.documentElement.style.setProperty('--tint', to.glow);   // StandBy-style tinted digits
   if (SHOW_MOOD) $('moodWord').textContent = to.meaning;          // top of the screen: Mood / joy
   if (to.quote && $('cQuote').dataset.q !== to.quote) {        // quote follows the aura (clock window or song mood)
     const qEl = $('cQuote'); qEl.dataset.q = to.quote; qEl.style.opacity = 0;
@@ -719,6 +769,7 @@ function frame(ts) {
   gl.uniform1fv(U.spec, A.spec); gl.uniform1fv(U.beats, A.beats);
   gl.uniform1f(U.mt, mt); gl.uniform1f(U.sparkle, mSparkle); gl.uniform1f(U.jitter, mJitter); gl.uniform1f(U.scale, auraScale);
   nightAmt += ((nightMode ? 1 : 0) - nightAmt) * Math.min(1, dt * 2); gl.uniform1f(U.night, nightAmt);
+  orbX += ((mode === 'music' ? 0.72 : 0.5) - orbX) * Math.min(1, dt * 2.2); gl.uniform1f(U.orbX, orbX);   // split screen: orb slides right
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
   requestAnimationFrame(frame);
@@ -726,7 +777,7 @@ function frame(ts) {
 
 /* ---------- controls ---------- */
 function toggle() {
-  if (mode === 'clock' && !running) { mode = 'music'; document.body.classList.remove('mode-clock'); document.body.classList.add('mode-music'); }
+  if (mode === 'clock' && !running) { mode = 'music'; morphTo('music'); }
   running = !running;
   if (running) { resumeAudio(); const t = playlist[Math.max(track, 0)]; if (t && t.mood && track < 0) setAura(t.mood, false); } else pauseAudio();
   $('startBtn').textContent = running ? 'Pause' : 'Play';
