@@ -179,6 +179,115 @@
   .player { transition: opacity 0.9s ease 0.25s, transform 1.1s cubic-bezier(0.65, 0, 0.35, 1), filter 1s ease; }
   .mode-clock .player { transform: translateY(4cqh); transition: opacity 0.4s ease, transform 0.8s ease, filter 1s ease; }
   .c-quote { transition: opacity 1.2s ease; }
+
+  /* --- layout fixes --- */
+  /* 2. natural-width digits, slightly tighter, so the time reads as one shape */
+  .c-time { font-variant-numeric: proportional-nums; letter-spacing: -0.02em; }
+  /* 5. quiet mood label: small spaced caps, no "Mood:" prefix */
+  .top-label.mood { font-size: 0; }
+  .top-label.mood b { font-size: 2.3cqh; font-weight: 500; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(255,255,255,0.62); }
+  /* 3 + 4. one evenly spaced left column, with the player kept inside it */
+  .mode-music .top-label.mood { top: 15cqh; }
+  .mode-music .clock { padding-top: 20cqh; }
+  .mode-music .c-quote { margin-top: 2.6cqh; max-width: 34cqw; }
+  .mode-music .player { left: 12cqw; right: auto; width: 34cqw; top: 67cqh; bottom: auto; }
+  .mode-music .p-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* smoother morph: AM/PM fades instead of popping; player glides on the same curve */
+  .c-time, .c-quote, .top-label.mood { will-change: transform; }
+  .c-time small { transition: opacity 0.6s ease; }
+  .mode-music .c-time small { display: inline; opacity: 0; }
+  .player { transition: opacity 0.8s ease 0.45s, transform 1.4s cubic-bezier(0.45, 0, 0.15, 1), filter 1s ease; }
+  .mode-clock .player { transform: translateY(5cqh); transition: opacity 0.45s ease, transform 1s cubic-bezier(0.45, 0, 0.15, 1), filter 1s ease; }
+
+  /* phone-sized type and touch targets (the screen is 393 pt tall, so 1cqh is about 4 pt):
+     body text about 17 pt, secondary about 15 pt, buttons at least 44 pt */
+  .top-label.mood b { font-size: 3.3cqh; }
+  .c-quote { font-size: 5.4cqh; max-width: 66cqw; }
+  .c-time small { font-size: 7cqh; }
+  .mode-music .top-label.mood { top: 13cqh; }
+  .mode-music .clock { padding-top: 18cqh; }
+  .mode-music .c-time { font-size: 31cqh; }
+  .mode-music .c-quote { font-size: 4.4cqh; max-width: 38cqw; margin-top: 2.4cqh; }
+  .mode-music .player { width: 38cqw; top: 64cqh; gap: 1.8cqh 2.6cqh; }
+  .p-art { width: 12cqh; height: 12cqh; border-radius: 1.6cqh; }
+  .p-title { font-size: 4.4cqh; }
+  .p-artist { font-size: 3.6cqh; margin-top: 0.4cqh; }
+  .p-ctrls { gap: 2.4cqh; }
+  .p-ctrls button { font-size: 4.6cqh; min-width: 7cqh; min-height: 11cqh; display: grid; place-items: center; }
+  .p-ctrls .pp { width: 11cqh; height: 11cqh; min-width: 0; min-height: 0; font-size: 3.6cqh; }
+  .p-bar { font-size: 3cqh; gap: 2cqh; }
+  .p-track { height: 0.9cqh; }
+
+  /* fuller left column: date + mood label, a slightly heavier time, a stronger quote */
+  .top-label.mood b .sep { opacity: 0.5; }
+  .top-label.mood #dateWord { color: #fff; }
+  .mode-clock .top-label.mood #dateWord, .mode-clock .top-label.mood .sep { display: none; }
+  .mode-music .c-time { font-weight: 300; }
+  .mode-music .c-quote { font-size: 4.8cqh; font-weight: 500; line-height: 1.25; max-width: 46cqw; }
+  .mode-music .player { top: 68cqh; }
+  .mode-music .top-label.mood b { font-size: 3.6cqh; }
+
+  /* tie the halves together: tinted accents, a bigger time, the orb glowing behind it */
+  .mode-music .top-label.mood #moodWord { color: var(--tint); opacity: 1; transition: color 2s ease; }
+  .mode-music .p-fill { background: var(--tint); transition: background 2s ease; }
+  .mode-music .c-time { font-size: 38cqh; font-weight: 300; letter-spacing: -0.03em; margin-left: -0.08em; }
+  .mode-music .clock { padding-top: 16cqh; }
+  .mode-music .top-label.mood { top: 11cqh; }
+  .mode-music .c-quote { margin-top: 1.6cqh; }
+  .mode-music .player { top: 70cqh; }
+
+  /* softer + calmer: fewer elements, lighter weights, warm off-white instead of pure white */
+  .mode-music .top-label.mood #dateWord, .mode-music .top-label.mood .sep { display: none; }
+  .mode-music .top-label.mood b { font-size: 2.8cqh; letter-spacing: 0.24em; }
+  .mode-music .top-label.mood #moodWord { color: var(--tint); opacity: 0.85; }
+  .mode-music .c-time { font-size: 32cqh; font-weight: 200; letter-spacing: -0.02em; color: rgba(255,248,242,0.92); }
+  .mode-music .c-quote { font-size: 4.4cqh; font-weight: 400; color: rgba(255,248,242,0.78); margin-top: 2cqh; }
+  .mode-music .clock { padding-top: 19cqh; }
+  .mode-music .top-label.mood { top: 14cqh; }
+  .mode-music .player { top: 72cqh; }
+  .mode-music .p-art { width: 10cqh; height: 10cqh; box-shadow: none; opacity: 0.9; }
+  .mode-music .p-title { font-size: 4cqh; font-weight: 500; color: rgba(255,248,242,0.92); }
+  .mode-music .p-artist { font-size: 3.2cqh; color: rgba(255,248,242,0.55); }
+  .mode-music .p-ctrls .pp { width: 9cqh; height: 9cqh; background: rgba(255,255,255,0.14); color: #fff; backdrop-filter: blur(10px); }
+  .mode-music .p-bar { color: rgba(255,248,242,0.45); }
+  .mode-music .p-track { background: rgba(255,255,255,0.14); }
+
+  /* gentler time: a touch smaller, more transparent, with a soft glow instead of a crisp edge */
+  .mode-music .c-time { font-size: 28cqh; color: rgba(255,246,238,0.8);
+    text-shadow: 0 0 2.5cqh rgba(255,240,225,0.25), 0 0.4cqh 3cqh rgba(0,0,0,0.18); }
+  .mode-clock .c-time { color: rgba(255,248,242,0.9); text-shadow: 0 0 3cqh rgba(255,240,225,0.22), 0 0.4cqh 3cqh rgba(0,0,0,0.2); }
+
+  /* skip buttons back, soft and grouped tightly with the play button */
+  .mode-music .p-ctrls { gap: 1.2cqh; }
+  .mode-music .p-ctrls #pPrev, .mode-music .p-ctrls #pNext { color: rgba(255,248,242,0.75); font-size: 4cqh; min-width: 9cqh; min-height: 11cqh; }
+
+  /* lower-opacity text so everything melts into the glow */
+  .mode-music .c-time { color: rgba(255,246,238,0.62); text-shadow: 0 0 3cqh rgba(255,240,225,0.18); }
+  .mode-music .c-quote { color: rgba(255,248,242,0.62); }
+  .mode-music .top-label.mood #moodWord { opacity: 0.7; }
+  .mode-music .p-title { color: rgba(255,248,242,0.75); }
+  .mode-music .p-artist { color: rgba(255,248,242,0.45); }
+  .mode-music .p-ctrls #pPrev, .mode-music .p-ctrls #pNext { color: rgba(255,248,242,0.55); }
+  .mode-music .p-ctrls .pp { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.8); }
+  .mode-music .p-bar { color: rgba(255,248,242,0.38); }
+  .mode-music .p-art { opacity: 0.75; }
+  .mode-music .p-fill { opacity: 0.75; }
+  .mode-clock .c-time { color: rgba(255,248,242,0.75); }
+  .mode-clock .c-quote { color: rgba(255,248,242,0.72); }
+
+  /* middle ground: softer than pure white, brighter than the dim pass */
+  .mode-music .c-time { color: rgba(255,246,238,0.8); text-shadow: 0 0 3cqh rgba(255,240,225,0.2); }
+  .mode-music .c-quote { color: rgba(255,248,242,0.76); }
+  .mode-music .top-label.mood #moodWord { opacity: 0.85; }
+  .mode-music .p-title { color: rgba(255,248,242,0.88); }
+  .mode-music .p-artist { color: rgba(255,248,242,0.56); }
+  .mode-music .p-ctrls #pPrev, .mode-music .p-ctrls #pNext { color: rgba(255,248,242,0.7); }
+  .mode-music .p-ctrls .pp { background: rgba(255,255,255,0.14); color: rgba(255,255,255,0.92); }
+  .mode-music .p-bar { color: rgba(255,248,242,0.5); }
+  .mode-music .p-art, .mode-music .p-fill { opacity: 0.9; }
+  .mode-clock .c-time { color: rgba(255,248,242,0.88); }
+  .mode-clock .c-quote { color: rgba(255,248,242,0.84); }
 </style>
 </head>
 <body>
@@ -201,7 +310,7 @@
         <button id="nextBtn" aria-label="Next">&#9197;</button>
       </div>
     </div>
-    <div class="top-label mood" id="moodTop">Mood: <b id="moodWord">intuition</b></div>
+    <div class="top-label mood" id="moodTop">Mood: <b><span id="dateWord"></span><span class="sep"> · </span><span id="moodWord">intuition</span></b></div>
     <p class="quote" id="quote" hidden></p>
     <div class="clock" id="clock">
       <div class="c-time" id="cTime">12:00<small id="cAmPm">PM</small></div>
@@ -435,7 +544,7 @@ float specAt(float a){ float x = abs(a)/3.14159*23.; float s = 0.;
   for (int i = 0; i < 24; i++){ float w = max(0., 1. - abs(x - float(i))); s += spec[i]*w; } return s; }
 void main(){
   vec2 uv = gl_FragCoord.xy / res; float asp = res.x/res.y;
-  vec2 p = uv; p.x *= asp; vec2 c = vec2(orbX*asp, 0.47); vec2 q = p - c;
+  vec2 p = uv; p.x *= asp; vec2 c = vec2(orbX*asp, 0.5); vec2 q = p - c;
   float r = length(q), a = atan(q.y, q.x);
   // color change: the new color grows out of the middle and pushes the old one outward
   float inside = smoothstep(reveal + 0.28, reveal - 0.28, r);   // wide, soft boundary between old and new color
@@ -458,7 +567,8 @@ void main(){
     vec3 dye = texture2D(uDye, uv).rgb * 0.28;
     for (int i = 0; i < 8; i++) { float ag = float(i) * 0.785398; vec2 d = vec2(cos(ag), sin(ag)) / res;
       dye += texture2D(uDye, uv + d * 6.).rgb * 0.05 + texture2D(uDye, uv + d * 16.).rgb * 0.04; }
-    col = col * 0.8 + dye * 0.7;
+    float dyeMask = mix(1., 0.25 + 0.75*smoothstep(0.32, 0.62, uv.x), clamp((orbX - 0.5) / 0.22, 0., 1.));   // keep the liquid off the text column
+    col = col * 0.8 + dye * 0.7 * dyeMask;
   }
 
   // the aura: an organic glowing shape whose edge is pushed out by the music's frequencies
@@ -485,6 +595,7 @@ void main(){
       col += mix(cGlow, cSpark, 0.4) * ring * 1.2; } }
 
   // specks drift upward, and burst outward from the aura on each beat
+  float textMask = mix(1., smoothstep(0.38, 0.6, uv.x), clamp((orbX - 0.5) / 0.22, 0., 1.));   // no specks behind the words
   for (int l = 0; l < 3; l++){ float fl = float(l), sc = 14. + fl*10.;
     vec2 dir = normalize(q + 1e-4);
     vec2 g = p*sc - dir*pulse*(1.2 + fl); g.y -= mt*(0.25 + fl*0.18); g.x += sin(g.y*0.3+fl)*0.3;
@@ -492,7 +603,7 @@ void main(){
     vec2 off = (vec2(hash(cell+3.7), hash(cell+9.1)) - 0.5)*0.7; float d = length(f - off);
     float tw = 0.5 + 0.5*sin(t*(1.5+h*2.) + h*40.);
     float m = smoothstep(0.12 + 0.06*treble, 0., d) * step(0.86 - 0.06*sparkle, h) * tw * (0.6 + 0.4*sparkle);
-    col += mix(cSpark, cGlow, h) * m * (1.0 + 1.5*pulse) * (1.1 - fl*0.25);
+    col += mix(cSpark, cGlow, h) * m * (1.0 + 1.5*pulse) * (1.1 - fl*0.25) * textMask;
   }
 
   col += cMain * flash * 0.5 + cGlow * pulse * (0.06 + 0.1*jitter);
@@ -595,7 +706,7 @@ ${body}`));
     get tex() { return dye.r.tex; },
     reset: init,
     update(dt, colors, playing) {
-      const [cm, cg, cs] = colors, cx = orbX, cy = 0.47;
+      const [cm, cg, cs] = colors, cx = orbX, cy = 0.5;
       // three pour points circle the aura; they speed up with the mood and the bass
       const n = 3, rad = 0.2 + 0.06 * A.bass, amt = FLUID.POUR * (playing ? 0.6 + A.level : 0.35) * Math.min(1, dt * 60);   // same amount per second at any frame rate
       for (let i = 0; i < n; i++) {
@@ -677,24 +788,33 @@ function updateClock() {
     $('cQuote').style.opacity = 0; setTimeout(() => { $('cQuote').textContent = w.quote; $('cQuote').style.opacity = 1; }, 500);
   }
 }
-/* morph between clock and player layouts: measure where each piece is, switch layout,
-   then animate every piece from its old spot/size to its new one (FLIP technique) */
-const MORPH_MS = 1100, MORPH_EASE = 'cubic-bezier(0.65, 0, 0.35, 1)';
+/* morph between clock and player layouts (FLIP): measure where each piece is, switch layout,
+   then animate every piece from its old spot/size to its new one. Text, orb position and orb size
+   all share one duration and one easing curve, so everything moves together. */
+const MORPH_MS = 1400, MORPH_EASE = 'cubic-bezier(0.45, 0, 0.15, 1)';
+const morphEase = t => { // matches cubic-bezier(0.45, 0, 0.15, 1) closely
+  const c = (a, b, x) => { let u = x; for (let i = 0; i < 6; i++) { const bx = 3*a*u*(1-u)*(1-u) + 3*b*u*u*(1-u) + u*u*u - x; u -= bx / (3*a*(1-u)*(1-u) + 6*(b-a)*u*(1-u) + 3*(1-b)*u*u + 1e-6); u = Math.min(1, Math.max(0, u)); } return u; };
+  const u = c(0.45, 0.15, t); return 3*0*u*(1-u)*(1-u) + 3*1*u*u*(1-u) + u*u*u; };
+let morph = null;   // { t0, x0, x1, s0, s1 }
 function morphTo(m) {
   const els = ['#cTime', '#cQuote', '#moodTop'].map(q => document.querySelector(q));
+  els.forEach(e => e.getAnimations().forEach(a => a.finish()));          // a new morph starts from a settled layout
   const before = els.map(e => e.getBoundingClientRect());
   document.body.classList.toggle('mode-clock', m === 'clock');
   document.body.classList.toggle('mode-music', m === 'music');
   els.forEach((e, i) => {
     const a = before[i], b = e.getBoundingClientRect();
     if (!b.width || !a.width) return;
-    const sx = a.width / b.width, sy = a.height / b.height, dx = a.left - b.left, dy = a.top - b.top;
-    e.style.transformOrigin = '0 0'; e.style.transition = 'none';
-    e.style.transform = `translate(${dx}px, ${dy}px) scale(${e.id === 'cTime' ? sy : 1})`;
-    e.getBoundingClientRect();                                 // commit the starting position
-    e.style.transition = `transform ${MORPH_MS}ms ${MORPH_EASE}`;
-    e.style.transform = 'none';
+    const s = e.id === 'cTime' ? a.height / b.height : 1;
+    e.style.transformOrigin = '0 0';
+    e.animate([
+      { transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${s})` },
+      { transform: 'none' }
+    ], { duration: MORPH_MS, easing: MORPH_EASE });
+    if (e.id === 'cQuote') e.animate([{ opacity: 1 }, { opacity: 0.35 }, { opacity: 1 }], { duration: MORPH_MS, easing: 'ease-in-out' });
   });
+  morph = { t0: performance.now(), x0: orbX, x1: m === 'music' ? 0.7 : 0.5,
+            s0: auraScale, s1: m === 'music' ? 1.8 : CLOCK_SIZE };
 }
 let radial = false, nightMode = false, nightAmt = 0, orbX = 0.5;
 function setNight(on) {
@@ -730,13 +850,18 @@ function setup() {   // restart the playlist from the first song
 function frame(ts) {
   const now = ts / 1000, dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.05) : 0; lastTs = ts;
   analyse(now); updatePlayer();
+  { const d0 = clockNow(); $('dateWord').textContent = d0.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); }
   if (mode !== 'clock') { const d = clockNow(), h = d.getHours(); $('cTime').innerHTML = hr12(h) + ':' + String(d.getMinutes()).padStart(2, '0') + '<small>' + ampm(h) + '</small>'; }
   if (mode === 'clock') {
     updateClock();
     A.bass = 0.12 + 0.08 * Math.sin(now * 0.9); A.level = 0.45 + 0.15 * Math.sin(now * 0.5);   // slow breathing
     for (let i = 0; i < 24; i++) A.spec[i] = 0.15 + 0.1 * Math.sin(now * 0.7 + i * 0.6);
   }
-  auraScale += ((mode === 'clock' ? CLOCK_SIZE : 1) - auraScale) * Math.min(1, dt * 1.2);
+  if (morph) {                                   // orb slides and resizes on the same curve as the text
+    const k = Math.min(1, (performance.now() - morph.t0) / MORPH_MS), e = morphEase(k);
+    orbX = morph.x0 + (morph.x1 - morph.x0) * e; auraScale = morph.s0 + (morph.s1 - morph.s0) * e;
+    if (k >= 1) morph = null;
+  } else auraScale += ((mode === 'clock' ? CLOCK_SIZE : 1.8) - auraScale) * Math.min(1, dt * 1.6);
   // songs without a mood tag (ones you add yourself): read the mood from the sound every 45 s
   if (running && !(playlist[track] && playlist[track].mood)) {
     elapsed += dt; const m = Math.floor((elapsed - 3) / 45);
@@ -769,7 +894,7 @@ function frame(ts) {
   gl.uniform1fv(U.spec, A.spec); gl.uniform1fv(U.beats, A.beats);
   gl.uniform1f(U.mt, mt); gl.uniform1f(U.sparkle, mSparkle); gl.uniform1f(U.jitter, mJitter); gl.uniform1f(U.scale, auraScale);
   nightAmt += ((nightMode ? 1 : 0) - nightAmt) * Math.min(1, dt * 2); gl.uniform1f(U.night, nightAmt);
-  orbX += ((mode === 'music' ? 0.72 : 0.5) - orbX) * Math.min(1, dt * 2.2); gl.uniform1f(U.orbX, orbX);   // split screen: orb slides right
+  if (!morph) orbX += ((mode === 'music' ? 0.7 : 0.5) - orbX) * Math.min(1, dt * 2.2); gl.uniform1f(U.orbX, orbX);   // split screen: orb slides right
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
   requestAnimationFrame(frame);
