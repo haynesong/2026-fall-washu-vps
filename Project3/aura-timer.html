@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aura Timer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #1E1E1E; }
+  body {
+    /* Apple system font (SF Pro) on Mac/iPhone; Helvetica/Inter elsewhere */
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Inter, system-ui, sans-serif;
+    color: #fff; -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+  }
+
+  /* iPhone 16 in landscape: 852 x 393 points */
+  .phone {
+    position: relative; width: min(92vw, calc((100vh - 120px) * 852 / 393)); aspect-ratio: 852 / 393;
+    border-radius: 7.5% / 16.5%; padding: 1.1%; background: #0B0B0C;
+    box-shadow: 0 0 0 2px #3A3A3D, 0 30px 80px rgba(0,0,0,0.55);
+  }
+  .screen {
+    position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 6.4% / 14%;
+    container-type: size; cursor: pointer; background: #000;
+  }
+  .island {
+    position: absolute; left: 2.1%; top: 50%; transform: translateY(-50%);
+    width: 3.6%; height: 27%; border-radius: 999px; background: #000; z-index: 5;
+  }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  .timer {   /* iOS Clock-style thin numerals */
+    position: absolute; top: 8cqh; left: 0; right: 0; text-align: center;
+    font-weight: 200; font-size: 21cqh; letter-spacing: -0.01em; line-height: 1;
+    font-variant-numeric: tabular-nums; color: #fff;
+    text-shadow: 0 2px 30px rgba(0, 0, 0, 0.5);
+  }
+  .quote {   /* only shown when an orb drops */
+    position: absolute; left: 0; right: 0; bottom: 11cqh; text-align: center; padding: 0 14cqw;
+    font-weight: 500; font-size: 7cqh; line-height: 1.25; letter-spacing: -0.01em; color: #fff;
+    text-shadow: 0 2px 26px rgba(0, 0, 0, 0.6);
+    opacity: 0; transform: translateY(2cqh) scale(0.98);
+    transition: opacity 1.2s ease, transform 1.2s ease;
+  }
+  .quote.show { opacity: 1; transform: none; }
+  .quote.flash { animation: quoteFlash 1.6s ease-out; }
+  @keyframes quoteFlash {
+    0%   { opacity: 0; transform: scale(1.12); filter: blur(6px); text-shadow: 0 0 40px #fff, 0 0 80px #fff; }
+    15%  { opacity: 1; transform: scale(1);    filter: blur(0);   text-shadow: 0 0 30px #fff, 0 0 60px rgba(255,255,255,0.9); }
+    30%  { opacity: 0.35; }
+    45%  { opacity: 1;    text-shadow: 0 0 24px #fff, 0 0 48px rgba(255,255,255,0.7); }
+    60%  { opacity: 0.6; }
+    100% { opacity: 1;    text-shadow: 0 2px 26px rgba(0, 0, 0, 0.6); }
+  }
+  .home-bar {
+    position: absolute; bottom: 2.2cqh; left: 50%; transform: translateX(-50%);
+    width: 22cqw; height: 1.2cqh; border-radius: 999px; background: rgba(255, 255, 255, 0.45);
+  }
+
+  .controls { display: flex; gap: 12px; align-items: center; }
+  button {
+    font: 500 14px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Inter, sans-serif; color: #EDE6EF; cursor: pointer;
+    background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18);
+    padding: 9px 20px; border-radius: 999px; transition: background 0.2s;
+  }
+  button:hover { background: rgba(255, 255, 255, 0.16); }
+  .hint { font-size: 12px; color: rgba(255, 255, 255, 0.4); margin-left: 8px; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="screen" id="screen">
+    <canvas id="c"></canvas>
+    <div class="island"></div>
+    <div class="timer" id="timer">5:00</div>
+    <p class="quote" id="quote"></p>
+    <div class="home-bar"></div>
+  </div>
+</div>
+
+<div class="controls">
+  <button id="startBtn">Start</button>
+  <button id="resetBtn">Reset</button>
+  <span class="hint" id="hint">tap screen or space to start · R reset · F speed 1×</span>
+</div>
+
+<script>
+/* ---------- one aura color per minute ----------
+   main/glow/spark: the colors of the light curtains, their glow, and the floating specks
+   quote: shows when that color arrives                                      */
+const AURAS = [
+  { name: 'red',    meaning: 'energy',     main: '#FF3B5C', glow: '#FF8A5B', spark: '#FFD1C9',
+    quote: 'Start before you feel ready.' },
+  { name: 'orange', meaning: 'motivation', main: '#FF7A2B', glow: '#FFC15E', spark: '#FFE6C7',
+    quote: 'Small steps still move you forward.' },
+  { name: 'yellow', meaning: 'clarity',    main: '#FFC83D', glow: '#FFF09A', spark: '#FFFBE6',
+    quote: 'Focus on the next thing, not every thing.' },
+  { name: 'green',  meaning: 'balance',    main: '#2EDC8F', glow: '#7FE7FF', spark: '#DFFFF0',
+    quote: 'You can push and still be kind to yourself.' },
+  { name: 'indigo', meaning: 'intuition',  main: '#6A5CFF', glow: '#C46BFF', spark: '#F0DEFF',
+    quote: 'Look how far one minute at a time got you.' },
+];
+const MINUTES = AURAS.length;
+const QUOTE_SECONDS = 12;
+const FADE_SECONDS = 4;    // how long the scene takes to melt into the next color
+
+/* ---------- helpers ---------- */
+const hexToRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+/* ---------- WebGL scene: indigo void, swaying light curtains, drifting specks ---------- */
+const cv = document.getElementById('c');
+const screenEl = document.getElementById('screen');
+const gl = cv.getContext('webgl', { antialias: false, alpha: false });
+function resize() {
+  const d = Math.min(window.devicePixelRatio || 1, 2), r = screenEl.getBoundingClientRect();
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+}
+resize(); addEventListener('resize', resize);
+
+const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
+const FRAG = `precision highp float;
+uniform vec2 res; uniform float t, flash;
+uniform vec3 cMain, cGlow, cSpark;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+  return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 4; i++){ v += a*noise(p); p *= 2.03; a *= .5; } return v; }
+
+void main(){
+  vec2 uv = gl_FragCoord.xy / res;
+  vec2 p = uv; p.x *= res.x / res.y;
+
+  // deep indigo void, warmed from below by the current color
+  vec3 col = mix(vec3(0.015, 0.015, 0.06), vec3(0.03, 0.02, 0.12), uv.y);
+  col += cMain * 0.22 * smoothstep(0.9, 0.0, uv.y);
+
+  // swaying curtains of light (three layers, back to front)
+  for (int i = 0; i < 3; i++){
+    float fi = float(i);
+    float sway = fbm(vec2(p.x*0.7 + fi*3.1, t*0.08 + fi)) * 1.6;
+    float x = p.x*(1.2 + fi*0.7) + sway + t*0.03*(fi + 1.);
+    float band = smoothstep(0.42, 0.8, fbm(vec2(x*2.2, p.y*0.35 - t*0.06)));
+    float streaks = 0.55 + 0.9*pow(noise(vec2(x*22., p.y*0.6 + t*0.25)), 2.5);   // fine vertical rays
+    float fadeY = smoothstep(-0.05, 0.45, uv.y) * smoothstep(1.15, 0.5, uv.y);
+    vec3 tone = mix(cMain, cGlow, smoothstep(0.15, 0.95, uv.y + 0.25*sin(p.x*1.3 + t*0.2 + fi)));
+    col += tone * band * streaks * fadeY * (0.55 - fi*0.12);
+  }
+
+  // soft bloom of light low in the frame
+  float bloom = exp(-pow(length((uv - vec2(0.5 + 0.15*sin(t*0.15), 0.12)) * vec2(1.4, 2.2)), 2.) * 2.);
+  col += mix(cMain, cGlow, 0.4) * bloom * 0.35;
+
+  // glowing specks drifting upward and twinkling
+  for (int l = 0; l < 3; l++){
+    float fl = float(l), sc = 14. + fl*10.;
+    vec2 g = p*sc; g.y -= t*(0.25 + fl*0.18); g.x += sin(g.y*0.3 + fl)*0.3;
+    vec2 cell = floor(g), f = fract(g) - 0.5;
+    float h = hash(cell + fl*17.);
+    vec2 off = (vec2(hash(cell + 3.7), hash(cell + 9.1)) - 0.5) * 0.7;
+    float d = length(f - off);
+    float tw = 0.5 + 0.5*sin(t*(1.5 + h*2.) + h*40.);
+    float m = smoothstep(0.12, 0.0, d) * step(0.82, h) * tw;
+    col += mix(cSpark, cGlow, h) * m * (1.1 - fl*0.25);
+  }
+
+  col += cMain * flash * 0.55;                                 // flash when a new color arrives
+  col *= smoothstep(1.35, 0.35, length((uv - 0.5) * vec2(1.25, 1.6)));   // vignette
+  col = col / (1. + 0.6*max(max(col.r, col.g), col.b));        // keep hues rich, not white
+  gl_FragColor = vec4(pow(col, vec3(0.92)), 1.);
+}`;
+function compile(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+gl.linkProgram(prog); gl.useProgram(prog);
+const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+const U = n => gl.getUniformLocation(prog, n);
+const uRes = U('res'), uT = U('t'), uFlash = U('flash'), uMain = U('cMain'), uGlow = U('cGlow'), uSpark = U('cSpark');
+
+/* ---------- timer state ---------- */
+let running = false, elapsed = 0, lastTs = 0, speed = 1, finished = false, idx = -1;
+let from = AURAS[0], to = AURAS[0], blend = 1, flash = 0, quoteTimer = null;
+const timerEl = document.getElementById('timer');
+const quoteEl = document.getElementById('quote');
+const startBtn = document.getElementById('startBtn');
+const hintEl = document.getElementById('hint');
+
+function setup() {
+  running = false; elapsed = 0; finished = false; idx = -1;
+  from = to = AURAS[0]; blend = 1; flash = 0;
+  hideQuote(); startBtn.textContent = 'Start';
+}
+function showQuote(text) {
+  clearTimeout(quoteTimer);
+  quoteEl.classList.remove('show', 'flash');
+  setTimeout(() => { quoteEl.textContent = text; quoteEl.classList.remove('flash'); void quoteEl.offsetWidth;
+    quoteEl.classList.add('show', 'flash'); quoteTimer = setTimeout(hideQuote, QUOTE_SECONDS * 1000); }, 350);
+}
+function hideQuote() { clearTimeout(quoteTimer); quoteEl.classList.remove('show'); }
+
+function colorsNow() {
+  const e = ease(Math.min(1, blend));
+  return ['main', 'glow', 'spark'].map(k => mix(hexToRgb(from[k]), hexToRgb(to[k]), e));
+}
+/* switch the whole scene to a new aura color, flash, and show its quote */
+function goTo(next, quote) {
+  const [m, g, s] = colorsNow();
+  from = { main: rgbHex(m), glow: rgbHex(g), spark: rgbHex(s) };
+  to = next; blend = 0; flash = 1;
+  showQuote(quote);
+}
+const rgbHex = c => '#' + c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+
+/* ---------- loop ---------- */
+function frame(ts) {
+  const dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.05) : 0;
+  lastTs = ts;
+  if (running) {
+    elapsed = Math.min(elapsed + dt * speed, MINUTES * 60);
+    // one color per minute: 5:00–4:01 red, 4:00–3:01 orange … 1:00–0:01 indigo
+    const shown = Math.ceil(MINUTES * 60 - elapsed);
+    const want = Math.min(MINUTES - 1, MINUTES - Math.ceil(Math.max(shown, 1) / 60));
+    if (want !== idx) { idx = want; goTo(AURAS[idx], AURAS[idx].quote); }
+    if (elapsed >= MINUTES * 60 && !finished) {
+      finished = true; running = false; startBtn.textContent = 'Again';
+      showQuote('Time’s up. Nicely done.');
+    }
+  }
+  // after the timer ends, the scene slowly cycles through every aura color
+  if (finished && blend >= 1) {
+    const k = Math.floor(ts / 6000) % MINUTES;
+    if (to !== AURAS[k]) { const [m, g, s] = colorsNow(); from = { main: rgbHex(m), glow: rgbHex(g), spark: rgbHex(s) }; to = AURAS[k]; blend = 0; }
+  }
+  blend = Math.min(1, blend + dt / FADE_SECONDS);
+  flash = Math.max(0, flash - dt * 0.8);
+
+  const [m, g, s] = colorsNow();
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.uniform2f(uRes, cv.width, cv.height); gl.uniform1f(uT, ts / 1000); gl.uniform1f(uFlash, flash);
+  gl.uniform3f(uMain, ...m); gl.uniform3f(uGlow, ...g); gl.uniform3f(uSpark, ...s);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  const left = Math.ceil(Math.max(0, MINUTES * 60 - elapsed));
+  timerEl.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  requestAnimationFrame(frame);
+}
+
+/* ---------- controls ---------- */
+function toggle() {
+  if (finished) setup();
+  running = !running;
+  startBtn.textContent = running ? 'Pause' : 'Start';
+}
+startBtn.onclick = toggle;
+screenEl.onclick = toggle;
+document.getElementById('resetBtn').onclick = setup;
+addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  if (e.key === 'r' || e.key === 'R') setup();
+  if (e.key === 'f' || e.key === 'F') {   // demo speed for critique
+    speed = speed === 1 ? 10 : speed === 10 ? 60 : 1;
+    hintEl.textContent = 'tap screen or space to start · R reset · F speed ' + speed + '×';
+  }
+});
+
+setup();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

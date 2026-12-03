@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aura Timer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #1E1E1E; }
+  body {
+    /* Apple system font (SF Pro) on Mac/iPhone; Helvetica/Inter elsewhere */
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Inter, system-ui, sans-serif;
+    color: #fff; -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+  }
+
+  /* iPhone 16 in landscape: 852 x 393 points */
+  .phone {
+    position: relative; width: min(92vw, calc((100vh - 120px) * 852 / 393)); aspect-ratio: 852 / 393;
+    border-radius: 7.5% / 16.5%; padding: 1.1%; background: #0B0B0C;
+    box-shadow: 0 0 0 2px #3A3A3D, 0 30px 80px rgba(0,0,0,0.55);
+  }
+  .screen {
+    position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 6.4% / 14%;
+    container-type: size; cursor: pointer; background: #000;
+  }
+  .island {
+    position: absolute; left: 2.1%; top: 50%; transform: translateY(-50%);
+    width: 3.6%; height: 27%; border-radius: 999px; background: #000; z-index: 5;
+  }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  .timer {   /* iOS Clock-style thin numerals */
+    position: absolute; top: 8cqh; left: 0; right: 0; text-align: center;
+    font-weight: 200; font-size: 21cqh; letter-spacing: -0.01em; line-height: 1;
+    font-variant-numeric: tabular-nums; color: #fff;
+    text-shadow: 0 2px 30px rgba(0, 0, 0, 0.5);
+  }
+  .quote {   /* only shown when an orb drops */
+    position: absolute; left: 0; right: 0; bottom: 11cqh; text-align: center; padding: 0 14cqw;
+    font-weight: 500; font-size: 7cqh; line-height: 1.25; letter-spacing: -0.01em; color: #fff;
+    text-shadow: 0 2px 26px rgba(0, 0, 0, 0.6);
+    opacity: 0; transform: translateY(2cqh) scale(0.98);
+    transition: opacity 1.2s ease, transform 1.2s ease;
+  }
+  .quote.show { opacity: 1; transform: none; }
+  .quote.flash { animation: quoteFlash 1.6s ease-out; }
+  @keyframes quoteFlash {
+    0%   { opacity: 0; transform: scale(1.12); filter: blur(6px); text-shadow: 0 0 40px #fff, 0 0 80px #fff; }
+    15%  { opacity: 1; transform: scale(1);    filter: blur(0);   text-shadow: 0 0 30px #fff, 0 0 60px rgba(255,255,255,0.9); }
+    30%  { opacity: 0.35; }
+    45%  { opacity: 1;    text-shadow: 0 0 24px #fff, 0 0 48px rgba(255,255,255,0.7); }
+    60%  { opacity: 0.6; }
+    100% { opacity: 1;    text-shadow: 0 2px 26px rgba(0, 0, 0, 0.6); }
+  }
+  .home-bar {
+    position: absolute; bottom: 2.2cqh; left: 50%; transform: translateX(-50%);
+    width: 22cqw; height: 1.2cqh; border-radius: 999px; background: rgba(255, 255, 255, 0.45);
+  }
+
+  .controls { display: flex; gap: 12px; align-items: center; }
+  button {
+    font: 500 14px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Inter, sans-serif; color: #EDE6EF; cursor: pointer;
+    background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18);
+    padding: 9px 20px; border-radius: 999px; transition: background 0.2s;
+  }
+  button:hover { background: rgba(255, 255, 255, 0.16); }
+  .demo-time { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: rgba(255,255,255,0.6); margin: 0 6px; }
+  .demo-time input { width: 180px; accent-color: #fff; }
+  .hint { font-size: 12px; color: rgba(255, 255, 255, 0.4); margin-left: 8px; }
+
+  /* "now playing" card, designed as if linked to the listener's Spotify */
+  .now {
+    position: absolute; top: 5cqh; right: 5cqw; display: grid; grid-template-columns: auto 1fr; gap: 0.6cqh 1.8cqh;
+    padding: 1.6cqh 2.2cqh; border-radius: 2.6cqh; width: 30cqw; cursor: default;
+    background: rgba(255,255,255,0.10); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255,255,255,0.16); z-index: 4;
+  }
+  .art { width: 9cqh; height: 9cqh; border-radius: 1.2cqh; flex: none; box-shadow: 0 1cqh 3cqh rgba(0,0,0,0.35);
+    background: linear-gradient(135deg, var(--a, #6A5CFF), var(--b, #C46BFF)); transition: background 2s; }
+  .now-text { min-width: 0; line-height: 1.2; }
+  .now-title { font-size: 2.9cqh; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now-sub { font-size: 2.3cqh; color: rgba(255,255,255,0.65); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1.2cqh;
+    font-size: 2cqh; color: rgba(255,255,255,0.6); font-variant-numeric: tabular-nums; margin-top: 0.4cqh; }
+  .track { height: 0.7cqh; border-radius: 999px; background: rgba(255,255,255,0.22); overflow: hidden; }
+  .fill { height: 100%; width: 0; background: #fff; border-radius: 999px; }
+  .ctrls { grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; gap: 3.2cqh; margin-top: 0.2cqh; }
+  .ctrls button { all: unset; cursor: pointer; color: #fff; font-size: 3.2cqh; line-height: 1; opacity: 0.9; }
+  .ctrls .pp { width: 5.4cqh; height: 5.4cqh; border-radius: 50%; background: #fff; color: #000; display: grid; place-items: center; font-size: 2.4cqh; }
+  .now-sub .dot { display: inline-block; width: 1.3cqh; height: 1.3cqh; border-radius: 50%; background: #1ED760; margin-right: 0.8cqh; vertical-align: 0.1cqh; }
+  .timer { display: none; }
+  .now { display: none; }
+  .top-label { position: absolute; top: 5cqh; left: 0; right: 0; text-align: center; z-index: 4;
+    font-size: 2.4cqh; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(255,255,255,0.6); }
+  .top-label.mood { font-size: 3.4cqh; letter-spacing: 0.02em; text-transform: none; color: rgba(255,255,255,0.75); }
+  .top-label.mood b { display: inline; margin: 0; font-size: 3.4cqh; }
+  .top-label b { display: block; margin-top: 0.6cqh; font-size: 3cqh; letter-spacing: 0.02em; text-transform: none; color: #fff; font-weight: 600; }
+  /* clock mode (default) */
+  .clock { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 4; pointer-events: none; transition: opacity 1s ease; text-shadow: 0 2px 30px rgba(0,0,0,0.35); }
+  .c-time { font-weight: 200; font-size: 30cqh; line-height: 1; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  .c-time small { font-size: 9cqh; font-weight: 300; margin-left: 1.5cqh; letter-spacing: 0.02em; }
+  .c-range { margin-top: 1.4cqh; font-size: 2.8cqh; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255,255,255,0.75); }
+  .c-quote { margin-top: 4cqh; max-width: 62cqw; text-align: center; font-size: 4.6cqh; font-weight: 500; line-height: 1.3;
+    transition: opacity 1.2s ease; }
+  .mode-music .clock { opacity: 0; }
+  .mode-clock .player { opacity: 0; pointer-events: none; }
+  .player { transition: opacity 1s ease; }
+  .player { position: absolute; left: 11cqw; right: 6cqw; bottom: 6cqh; z-index: 4; cursor: default;
+    display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; gap: 1.6cqh 2.6cqh; align-items: center; }
+  .p-art { grid-row: 1; width: 13cqh; height: 13cqh; border-radius: 1.6cqh; box-shadow: 0 1.5cqh 4cqh rgba(0,0,0,0.45);
+    background: linear-gradient(135deg, var(--a, #1E2A8C), var(--b, #9B5CFF)); transition: background 1.5s; }
+  .p-info { min-width: 0; }
+  .p-title { font-size: 5.2cqh; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p-artist { font-size: 3cqh; color: rgba(255,255,255,0.7); margin-top: 0.4cqh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p-mood { font-size: 2.4cqh; color: rgba(255,255,255,0.6); margin-top: 0.8cqh; }
+  .p-mood .dot { display: inline-block; width: 1.3cqh; height: 1.3cqh; border-radius: 50%; background: #1ED760; margin-right: 0.8cqh; }
+  .p-ctrls { display: flex; align-items: center; gap: 4cqh; }
+  .p-ctrls button { all: unset; cursor: pointer; color: #fff; font-size: 4.4cqh; line-height: 1; opacity: 0.9; }
+  .p-ctrls .pp { width: 9cqh; height: 9cqh; border-radius: 50%; background: #fff; color: #000; display: grid; place-items: center; font-size: 3.4cqh; }
+  .p-bar { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 2cqh;
+    font-size: 2.4cqh; color: rgba(255,255,255,0.7); font-variant-numeric: tabular-nums; }
+  .p-track { height: 1cqh; border-radius: 999px; background: rgba(255,255,255,0.22); cursor: pointer; position: relative; }
+  .p-fill { height: 100%; width: 0; background: #fff; border-radius: 999px; }
+  .quote { bottom: auto; top: 38cqh; font-size: 7.5cqh; }
+  .drop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(20,10,40,0.6); color: #fff; font-size: 22px; z-index: 50; }
+  body.dragging .drop { display: flex; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="screen" id="screen">
+    <canvas id="c"></canvas>
+    <div class="island"></div>
+    <div class="timer" id="timer">5:00</div>
+    <div class="now" id="now">
+      <div class="art" id="art"></div>
+      <div class="now-text">
+        <div class="now-title" id="nowTitle">Into the Zone</div>
+        <div class="now-sub" id="nowArtist">Soul (Original Soundtrack)</div>
+        <div class="now-sub" id="nowSub"><span class="dot"></span>Spotify &middot; Playing on iPhone</div>
+      </div>
+      <div class="bar"><span id="tCur">0:30</span><div class="track"><div class="fill" id="fill"></div></div><span id="tLeft">-1:50</span></div>
+      <div class="ctrls">
+        <button id="prevBtn" aria-label="Previous">&#9198;</button>
+        <button id="ppBtn" class="pp" aria-label="Play">&#9654;</button>
+        <button id="nextBtn" aria-label="Next">&#9197;</button>
+      </div>
+    </div>
+    <div class="top-label mood" id="moodTop">Mood: <b id="moodWord">intuition</b></div>
+    <p class="quote" id="quote" hidden></p>
+    <div class="clock" id="clock">
+      <div class="c-time" id="cTime">12:00<small id="cAmPm">PM</small></div>
+      <div class="c-range" id="cRange">11 AM – 1 PM</div>
+      <div class="c-quote" id="cQuote"></div>
+    </div>
+    <div class="player" id="player">
+      <div class="p-art" id="pArt"></div>
+      <div class="p-info">
+        <div class="p-title" id="pTitle">Into the Zone</div>
+        <div class="p-artist" id="pArtist">Soul (Original Soundtrack)</div>
+        <div class="p-mood" id="pMood"><span class="dot"></span>Spotify</div>
+      </div>
+      <div class="p-ctrls">
+        <button id="pPrev" aria-label="Previous">&#9198;</button>
+        <button id="pPP" class="pp" aria-label="Play">&#9654;</button>
+        <button id="pNext" aria-label="Next">&#9197;</button>
+      </div>
+      <div class="p-bar"><span id="pCur">0:00</span><div class="p-track" id="pTrack"><div class="p-fill" id="pFill"></div></div><span id="pLeft">-0:00</span></div>
+    </div>
+    <div class="home-bar"></div>
+  </div>
+</div>
+
+<div class="controls">
+  <button id="clockBtn">Clock</button>
+  <span class="demo-time"><label for="timeSlider">Demo time</label>
+    <input type="range" id="timeSlider" min="0" max="1439" step="1" value="0">
+    <button id="liveBtn">Live</button></span>
+  <button id="startBtn">Play</button>
+  <button id="resetBtn">Restart</button>
+  <button id="loadBtn">Add songs</button>
+  <input type="file" id="files" accept="audio/*" multiple hidden>
+  <span class="hint" id="hint">←/→ change time · space play music · C clock · N/P songs</span>
+</div>
+<div class="drop">Drop songs to add them to the playlist</div>
+
+<script>/* The three songs sit in the SAME FOLDER as this page, with exactly these names. */
+window.SONG_DATA = {
+  zone:   'Into the Zone.mp3',
+  festin: 'Le Festin.mp3',
+  seine:  'La Seine and I.mp3',
+};
+</script>
+<script>
+/* =========================================================
+   AURA TIMER — music edition
+   Concept: links to the listener's Spotify and reads each song's mood.
+   Demo: plays songs you load from your computer (or a built-in beat),
+   detects every beat live, and estimates the mood from the sound itself.
+   ========================================================= */
+
+/* aura colors: meaning + quote. The mood of the music picks one each minute. */
+const AURAS = {
+  red:    { meaning: 'intensity',     main: '#FF2A3D', glow: '#FF6A2B', spark: '#FFC2B0', quote: 'Use the fire. Point it somewhere good.', speed: 2.3, sparkle: 0.8, jitter: 1 },
+  orange: { meaning: 'motivation',    main: '#FF7A2B', glow: '#FFC15E', spark: '#FFE6C7', quote: 'Small steps still move you forward.', speed: 1.3, sparkle: 1.2, jitter: 0.2 },
+  yellow: { meaning: 'joy',           main: '#FFC23D', glow: '#FF9F5A', spark: '#FFF6C9', quote: 'Joy counts as progress too.', speed: 1.25, sparkle: 1.9, jitter: 0 },
+  pink:   { meaning: 'love',          main: '#FF5FA2', glow: '#FFA3D1', spark: '#FFE3F0', quote: 'Be as patient with yourself as you are with others.', speed: 0.9, sparkle: 1.3, jitter: 0 },
+  green:  { meaning: 'balance',       main: '#2EDC8F', glow: '#9BFFCF', spark: '#DFFFF0', quote: 'You can push and still be kind to yourself.', speed: 0.9, sparkle: 1, jitter: 0 },
+  teal:   { meaning: 'healing',       main: '#1FC8C8', glow: '#7FE7FF', spark: '#DDFBFF', quote: 'Rest is part of the work.', speed: 0.8, sparkle: 1, jitter: 0 },
+  blue:   { meaning: 'communication', main: '#3B7BFF', glow: '#8FB8FF', spark: '#E2ECFF', quote: 'Say the thing. Then breathe.', speed: 0.9, sparkle: 1, jitter: 0 },
+  indigo: { meaning: 'intuition',     main: '#3D4BFF', glow: '#9A5CFF', spark: '#FF9AE0', quote: 'Trust the quiet voice. It knows the way.', speed: 0.65, sparkle: 1.1, jitter: 0 },   // the zone scene
+};
+const MINUTES = 5;
+const QUOTE_SECONDS = 12;
+const SHOW_MOOD = true;          // show "aura \u00B7 meaning" in the now-playing card
+const FINAL_QUOTE = 'Look how far one minute at a time got you.';
+
+/* Simulated Spotify playlist for the demo. start = where each song begins (seconds).
+   The audio itself is embedded near the bottom of this file (SONG_DATA).
+   mood = the aura this song "reports" (in the real app this would come from Spotify's song data).
+   length = song length in seconds (for the progress bar before it starts playing). */
+const PLAYLIST_DEMO = [
+  { key: 'zone',   title: 'Into the Zone',  artist: 'Soul (Original Soundtrack)',      start: 30, length: 139.6, mood: 'indigo', art: ['#1E2A8C', '#9B5CFF'] },
+  { key: 'festin', title: 'Le Festin',      artist: 'Camille, Michael Giacchino',      start: 22, length: 173.1, mood: 'yellow', art: ['#E8891C', '#FFE08A'] },
+  { key: 'seine',  title: 'La Seine and I', artist: 'A Monster in Paris (Soundtrack)', start: 0,  length: 168.2, mood: 'red',    art: ['#7A0A1E', '#FF4A3D'] },
+];
+
+/* mood → aura: energy (how loud/driving) and brightness (how sharp/high the sound is) */
+function moodToAura(energy, bright) {
+  if (energy > 0.62) return bright > 0.5 ? 'orange' : 'red';
+  if (energy > 0.38) return bright > 0.5 ? 'yellow' : 'pink';
+  if (energy > 0.2)  return bright > 0.5 ? 'green' : 'teal';
+  return bright > 0.45 ? 'blue' : 'indigo';
+}
+
+/* ---------- helpers ---------- */
+const hexToRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const $ = id => document.getElementById(id);
+
+/* =========================================================
+   AUDIO: playlist, analyser, beat detection, mood
+   ========================================================= */
+let ac = null, analyser = null, freq, wave, master;
+let playlist = [], track = -1, audioEl = null, demo = null, builtInLoaded = false;
+function loadBuiltIn() {
+  if (builtInLoaded || !window.SONG_DATA) return; builtInLoaded = true;
+  PLAYLIST_DEMO.forEach(p => playlist.push({ ...p, url: encodeURI(SONG_DATA[p.key]) }));
+}
+function ensureAudio() {
+  if (ac) return;
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = ac.createAnalyser(); analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0.6;
+  master = ac.createGain(); master.connect(analyser); analyser.connect(ac.destination);
+  freq = new Uint8Array(analyser.frequencyBinCount); wave = new Uint8Array(analyser.fftSize);
+}
+function addFiles(list) {
+  for (const f of list) if (f.type.startsWith('audio') || /\.(mp3|m4a|wav|ogg|aac|flac)$/i.test(f.name))
+    playlist.push({ title: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '), artist: 'Your library', start: 0, url: URL.createObjectURL(f) });
+  showTrackInfo(Math.max(track, 0));
+}
+function playTrack(i) {
+  ensureAudio(); stopDemo();
+  if (!playlist.length) { startDemo(); return; }
+  track = (i + playlist.length) % playlist.length;
+  if (!audioEl) {
+    audioEl = new Audio(); if (location.protocol !== 'file:') audioEl.crossOrigin = 'anonymous';
+    ac.createMediaElementSource(audioEl).connect(master);
+    audioEl.onended = () => playTrack(track + 1);
+  }
+  const t = playlist[track];
+  audioEl.src = t.url;
+  audioEl.onloadedmetadata = () => { audioEl.currentTime = t.start || 0; audioEl.play(); };
+  audioEl.oncanplay = () => { if (t.start && audioEl.currentTime < t.start - 1 && audioEl.currentTime < 2) audioEl.currentTime = t.start; };
+  showTrackInfo(track);
+  if (t.mood) setAura(t.mood, true);
+}
+function showTrackInfo(i) {
+  const t = playlist[i]; if (!t) return;
+  $('nowTitle').textContent = t.title; $('nowArtist').textContent = t.artist || '';
+  $('pTitle').textContent = t.title; $('pArtist').textContent = t.artist || '';
+  if (t.art) { $('pArt').style.setProperty('--a', t.art[0]); $('pArt').style.setProperty('--b', t.art[1]); }
+}
+const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+function updatePlayer() {
+  if (!audioEl || !audioEl.duration) return;
+  const tr = playlist[track];
+  const cur = audioEl.currentTime, dur = audioEl.duration;
+  $('pFill').style.width = (cur / dur * 100).toFixed(2) + '%';
+  $('pCur').textContent = fmt(cur); $('pLeft').textContent = '-' + fmt(dur - cur);
+  $('pPP').innerHTML = audioEl.paused ? '&#9654;' : '&#10074;&#10074;';
+}
+function pauseAudio() { if (audioEl) audioEl.pause(); if (demo) demo.pause(); }
+function resumeAudio() {
+  ensureAudio(); ac.resume(); loadBuiltIn();
+  if (playlist.length) { if (!audioEl || track < 0) playTrack(0); else audioEl.play(); }
+  else if (demo) demo.resume(); else startDemo();
+}
+
+/* built-in demo beat (so the prototype works with no songs loaded) */
+function startDemo() {
+  ensureAudio();
+  const bpm = 104, spb = 60 / bpm; let next = ac.currentTime + 0.1, step = 0, on = true, timer;
+  const chords = [[220, 277.2, 329.6], [196, 246.9, 293.7], [174.6, 220, 261.6], [196, 246.9, 311.1]];
+  function kick(t) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.25);
+    g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35); o.connect(g).connect(master); o.start(t); o.stop(t + 0.4); }
+  function hat(t) { const b = ac.createBuffer(1, ac.sampleRate * 0.05, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'highpass'; f.frequency.value = 7000; g.gain.value = 0.18; s.buffer = b; s.connect(f).connect(g).connect(master); s.start(t); }
+  function pad(t, notes) { notes.forEach(n => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = n;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.06, t + 0.4); g.gain.linearRampToValueAtTime(0, t + spb * 4); o.connect(g).connect(master); o.start(t); o.stop(t + spb * 4 + 0.1); }); }
+  function sched() { if (!on) return; while (next < ac.currentTime + 0.3) { const beat = step % 16;
+      if (beat % 4 === 0 || beat === 10) kick(next); if (beat % 2 === 1) hat(next); if (beat % 16 === 0) pad(next, chords[(step / 16 | 0) % 4]);
+      next += spb / 4 * 4 / 4; step++; } timer = setTimeout(sched, 50); }
+  sched();
+  demo = { pause() { on = false; clearTimeout(timer); }, resume() { if (!on) { on = true; next = ac.currentTime + 0.05; sched(); } } };
+  $('nowTitle').textContent = 'Demo beat'; $('nowSub').innerHTML = '<span class="dot"></span>Built-in \u00B7 load songs to use yours';
+}
+function stopDemo() { if (demo) { demo.pause(); demo = null; } }
+
+/* live features */
+const A = { bass: 0, mid: 0, treble: 0, level: 0, pulse: 0, spec: new Float32Array(24), beats: [-9, -9, -9, -9, -9, -9], bi: 0,
+            hist: [], lastBeat: 0, energyLong: 0.3, brightLong: 0.5, maxLevel: 0.15 };
+function analyse(now) {
+  if (!analyser) { A.pulse *= 0.9; return; }
+  analyser.getByteFrequencyData(freq); analyser.getByteTimeDomainData(wave);
+  const playing = audioEl && !audioEl.paused;
+  let any = 0; for (let i = 0; i < 64; i++) any += freq[i];
+  if (playing && any === 0) {               // browser is hiding the sound data: simulate the music
+    A.silent = (A.silent || 0) + 1;
+    if (A.silent > 30) {
+      const bpm = 96, ph = (now * bpm / 60) % 1;
+      A.bass = 0.35 + 0.45 * Math.exp(-ph * 6); A.mid = 0.3 + 0.1 * Math.sin(now * 0.7); A.treble = 0.2;
+      for (let i = 0; i < 24; i++) A.spec[i] = Math.max(0, 0.6 - i * 0.025) * (0.6 + 0.4 * Math.sin(now * 1.3 + i));
+      A.level = 0.5 + 0.2 * Math.sin(now * 0.4);
+      if (ph < A.lastPh) { A.lastBeat = now; A.pulse = 1; A.beats[A.bi++ % 6] = now; }
+      A.lastPh = ph; A.pulse *= 0.9; return;
+    }
+  } else A.silent = 0;
+  const hz = ac.sampleRate / analyser.fftSize, band = (lo, hi) => { let s = 0, n = 0; const top = freq.length - 1; for (let i = Math.min(top, Math.floor(lo / hz)); i <= Math.min(top, Math.ceil(hi / hz)); i++) { s += freq[i]; n++; } return n ? s / n / 255 : 0; };
+  const bass = band(30, 160), mid = band(300, 2000), treble = band(4000, 12000);
+  A.bass += (bass - A.bass) * 0.5; A.mid += (mid - A.mid) * 0.2; A.treble += (treble - A.treble) * 0.2;
+  // 24 log-spaced bands for the aura's shape
+  for (let i = 0; i < 24; i++) { const lo = 40 * Math.pow(2, i * 0.36), hi = lo * 1.3; A.spec[i] += (band(lo, hi) - A.spec[i]) * 0.35; }
+  // loudness (RMS)
+  let rms = 0; for (let i = 0; i < wave.length; i++) { const v = (wave[i] - 128) / 128; rms += v * v; } rms = Math.sqrt(rms / wave.length);
+  A.maxLevel = Math.max(A.maxLevel * 0.9995, rms); A.level = rms / (A.maxLevel + 1e-4);
+  // beat: a sudden jump in bass energy compared with the last ~0.7 s
+  A.hist.push(bass); if (A.hist.length > 42) A.hist.shift();
+  const avg = A.hist.reduce((a, b) => a + b, 0) / A.hist.length;
+  if (bass > avg * 1.22 && bass > 0.28 && now - A.lastBeat > 0.27) {
+    A.lastBeat = now; A.pulse = 1; A.beats[A.bi++ % 6] = now;
+  }
+  A.pulse *= 0.9;
+  // slow-moving mood estimate: energy (loudness + drive) and brightness (spectral centroid)
+  let num = 0, den = 0; for (let i = 2; i < freq.length / 2; i++) { num += i * freq[i]; den += freq[i]; }
+  const centroid = den ? (num / den) * hz : 0, bright = Math.min(1, Math.max(0, (centroid - 900) / 2600));
+  const energy = Math.min(1, 0.55 * A.level + 0.45 * Math.min(1, (now - A.lastBeat < 1 ? 1 : 0.4) * (bass + mid)));
+  A.energyLong += (energy - A.energyLong) * 0.004; A.brightLong += (bright - A.brightLong) * 0.004;
+}
+
+/* =========================================================
+   VISUALS (WebGL): light curtains + beat-reactive aura + ripples + bursting specks
+   ========================================================= */
+const cv = $('c'), screenEl = $('screen');
+const gl = cv.getContext('webgl2', { antialias: false, alpha: false }) || cv.getContext('webgl', { antialias: false, alpha: false });
+const HAS_FLUID = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext && !!gl.getExtension('EXT_color_buffer_float');
+function resize() { const d = Math.min(window.devicePixelRatio || 1, 2), r = screenEl.getBoundingClientRect(); cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); }
+resize(); addEventListener('resize', resize);
+const FRAG = `precision highp float;
+uniform vec2 res; uniform float t, flash, pulse, bass, mid, treble, level;
+uniform vec3 nMain, nGlow, nSpark, oMain, oGlow, oSpark; uniform float reveal; uniform float spec[24]; uniform float beats[6]; uniform float mt, sparkle, jitter;
+uniform sampler2D uDye; uniform float useDye; uniform float scale;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+  return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 4; i++){ v += a*noise(p); p *= 2.03; a *= .5; } return v; }
+float specAt(float a){ float x = abs(a)/3.14159*23.; float s = 0.;
+  for (int i = 0; i < 24; i++){ float w = max(0., 1. - abs(x - float(i))); s += spec[i]*w; } return s; }
+void main(){
+  vec2 uv = gl_FragCoord.xy / res; float asp = res.x/res.y;
+  vec2 p = uv; p.x *= asp; vec2 c = vec2(0.5*asp, 0.47); vec2 q = p - c;
+  float r = length(q), a = atan(q.y, q.x);
+  // color change: the new color grows out of the middle and pushes the old one outward
+  float inside = smoothstep(reveal + 0.28, reveal - 0.28, r);   // wide, soft boundary between old and new color
+  vec3 cMain = mix(oMain, nMain, inside), cGlow = mix(oGlow, nGlow, inside), cSpark = mix(oSpark, nSpark, inside);
+
+  // void, warmed from below
+  vec3 col = mix(vec3(0.012,0.012,0.05), vec3(0.03,0.02,0.11), uv.y) + cMain*0.18*smoothstep(0.9,0.,uv.y);
+
+  // light curtains that swell with the mids
+  for (int i = 0; i < 3; i++){ float fi = float(i);
+    float x = p.x*(1.2+fi*0.7) + fbm(vec2(p.x*0.7+fi*3.1, mt*0.08+fi))*1.6 + mt*0.03*(fi+1.);
+    float band = smoothstep(0.45, 0.82, fbm(vec2(x*2.2, p.y*0.35 - mt*0.06)));
+    float rays = 0.5 + 1.1*pow(noise(vec2(x*22., p.y*0.6 + mt*0.3)), 2.5 - jitter);
+    float fy = smoothstep(-0.05,0.45,uv.y)*smoothstep(1.15,0.5,uv.y);
+    col += mix(cMain, cGlow, uv.y) * band * rays * fy * (0.32 - fi*0.07) * (0.6 + 1.4*mid);
+  }
+
+  // flowing liquid color (fluid simulation), softly blurred into gradients
+  if (useDye > 0.5) {
+    vec3 dye = texture2D(uDye, uv).rgb * 0.28;
+    for (int i = 0; i < 8; i++) { float ag = float(i) * 0.785398; vec2 d = vec2(cos(ag), sin(ag)) / res;
+      dye += texture2D(uDye, uv + d * 6.).rgb * 0.05 + texture2D(uDye, uv + d * 16.).rgb * 0.04; }
+    col = col * 0.8 + dye * 0.7;
+  }
+
+  // the aura: an organic glowing shape whose edge is pushed out by the music's frequencies
+  vec2 ang = vec2(cos(a), sin(a));   // seamless around the circle
+  float warp = fbm(ang*1.6 + vec2(mt*0.3, r*3. - mt*0.4));
+  float spikes = jitter * 0.05 * (noise(ang*5. + vec2(t*9., 0.)) - 0.5);          // restless, flickering edge when angry
+  float edge = (0.13 + 0.06*bass + 0.05*pulse + 0.09*specAt(a) + (0.03 + 0.04*jitter)*(warp - 0.5) + spikes) * scale;
+  float ck = clamp((scale - 1.) / 3., 0., 1.);                       // 0 in music mode, 1 in clock mode
+  // clock mode: the orb fades out over a long, soft gradient instead of a defined edge
+  float body = mix(smoothstep(edge + 0.10, edge - 0.04, r), smoothstep(edge * 1.18, edge * 0.15, r), ck);   // clock: a soft orb that still reads as round
+  float halo = exp(-pow(max(r - edge, 0.)*6.5/sqrt(scale), 1.3)) * (0.55 + 0.6*level);
+  col += mix(cMain, cGlow, 0.35) * 0.13 * clamp((scale - 1.) / 3., 0., 1.) * smoothstep(1.4, 0.3, r);   // clock mode: color washes the whole screen
+  if (reveal < 2.) col += mix(nGlow, nSpark, 0.4) * exp(-pow((r - reveal) * 6., 2.)) * 0.28 * smoothstep(1.9, 1.1, reveal) * smoothstep(0., 0.25, reveal);   // bright ring riding the edge of the new color
+  vec3 auraCol = mix(cGlow, cMain, smoothstep(0., edge * (1. + 0.2*ck), r));
+  auraCol = mix(auraCol, cMain * 0.7 + cGlow * 0.15, smoothstep(edge * 0.7, edge * 1.3, r) * ck);   // deeper color toward the outside
+  auraCol = mix(auraCol, cSpark, smoothstep(edge*0.6, 0., r) * (0.5 + 0.5*pulse));
+  float swirl = fbm(ang*2.2 + vec2(-mt*0.5, r*8. - mt*0.8));
+  col += auraCol * body * (0.75 + 0.5*swirl) + mix(cMain, cGlow, 0.5) * halo * 0.6;
+
+  // ripples: a ring travels outward from every detected beat
+  for (int i = 0; i < 6; i++){ float age = t - beats[i];
+    if (age > 0. && age < 2.2){ float rr = edge + age*0.42;
+      float ring = exp(-pow((r - rr)*40., 2.)) * exp(-age*1.6);
+      col += mix(cGlow, cSpark, 0.4) * ring * 1.2; } }
+
+  // specks drift upward, and burst outward from the aura on each beat
+  for (int l = 0; l < 3; l++){ float fl = float(l), sc = 14. + fl*10.;
+    vec2 dir = normalize(q + 1e-4);
+    vec2 g = p*sc - dir*pulse*(1.2 + fl); g.y -= mt*(0.25 + fl*0.18); g.x += sin(g.y*0.3+fl)*0.3;
+    vec2 cell = floor(g), f = fract(g) - 0.5; float h = hash(cell + fl*17.);
+    vec2 off = (vec2(hash(cell+3.7), hash(cell+9.1)) - 0.5)*0.7; float d = length(f - off);
+    float tw = 0.5 + 0.5*sin(t*(1.5+h*2.) + h*40.);
+    float m = smoothstep(0.12 + 0.06*treble, 0., d) * step(0.86 - 0.06*sparkle, h) * tw * (0.6 + 0.4*sparkle);
+    col += mix(cSpark, cGlow, h) * m * (1.0 + 1.5*pulse) * (1.1 - fl*0.25);
+  }
+
+  col += cMain * flash * 0.5 + cGlow * pulse * (0.06 + 0.1*jitter);
+  col *= 1. + jitter * 0.07 * sin(t*21.) * pulse;                               // angry flicker on the beat
+  col *= smoothstep(1.35, 0.35, length((uv - 0.5)*vec2(1.25, 1.6)));
+  col = col / (1. + 0.6*max(max(col.r, col.g), col.b));
+  gl_FragColor = vec4(pow(col, vec3(0.92)), 1.);
+}`;
+const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }`;
+function compile(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram(); gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+gl.bindAttribLocation(prog, 0, 'p'); gl.linkProgram(prog); gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
+const quadBuf = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+const U = {}; ['res','t','flash','pulse','bass','mid','treble','level','nMain','nGlow','nSpark','oMain','oGlow','oSpark','reveal','spec','beats','mt','sparkle','jitter','uDye','useDye','scale'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+
+
+/* =========================================================
+   LIQUID: a small fluid simulation. Mood colors pour in around the aura,
+   swirl with the bass, and splash outward on every beat.
+   ========================================================= */
+const FLUID = { SIM: 96, DYE: 320, DYE_FADE: 1.5, VEL_FADE: 0.7, SWIRL: 14, RADIUS: 0.55, POUR: 0.022, SPLASH: 2600 };
+let fluid = null;
+if (HAS_FLUID) fluid = (() => {
+  const V = `#version 300 es
+precision highp float; in vec2 aPos; out vec2 vUv, vL, vR, vT, vB; uniform vec2 texel;
+void main(){ vUv = aPos*0.5+0.5; vL = vUv-vec2(texel.x,0.); vR = vUv+vec2(texel.x,0.); vT = vUv+vec2(0.,texel.y); vB = vUv-vec2(0.,texel.y); gl_Position = vec4(aPos,0.,1.); }`;
+  const F = {
+    splat: `uniform sampler2D uT; uniform float aspect, radius; uniform vec3 color; uniform vec2 point;
+      void main(){ vec2 p = vUv-point; p.x *= aspect; o = vec4(texture(uT,vUv).xyz + exp(-dot(p,p)/radius)*color, 1.); }`,
+    advect: `uniform sampler2D uV, uS; uniform vec2 vt; uniform float dt, fade;
+      void main(){ o = texture(uS, vUv - dt*texture(uV,vUv).xy*vt) / (1.+fade*dt); }`,
+    div: `uniform sampler2D uV; void main(){ float L=texture(uV,vL).x, R=texture(uV,vR).x, T=texture(uV,vT).y, B=texture(uV,vB).y;
+      vec2 C=texture(uV,vUv).xy; if(vL.x<0.)L=-C.x; if(vR.x>1.)R=-C.x; if(vT.y>1.)T=-C.y; if(vB.y<0.)B=-C.y; o=vec4(0.5*(R-L+T-B),0,0,1); }`,
+    curl: `uniform sampler2D uV; void main(){ o = vec4(0.5*(texture(uV,vR).y-texture(uV,vL).y-texture(uV,vT).x+texture(uV,vB).x),0,0,1); }`,
+    vort: `uniform sampler2D uV, uC; uniform float curl, dt; void main(){
+      float L=texture(uC,vL).x, R=texture(uC,vR).x, T=texture(uC,vT).x, B=texture(uC,vB).x, C=texture(uC,vUv).x;
+      vec2 f = 0.5*vec2(abs(T)-abs(B), abs(R)-abs(L)); f /= length(f)+1e-4; f *= curl*C; f.y *= -1.;
+      o = vec4(clamp(texture(uV,vUv).xy + f*dt, -1000., 1000.), 0, 1); }`,
+    pres: `uniform sampler2D uP, uD; void main(){ o = vec4((texture(uP,vL).x+texture(uP,vR).x+texture(uP,vB).x+texture(uP,vT).x-texture(uD,vUv).x)*0.25,0,0,1); }`,
+    grad: `uniform sampler2D uP, uV; void main(){ o = vec4(texture(uV,vUv).xy - vec2(texture(uP,vR).x-texture(uP,vL).x, texture(uP,vT).x-texture(uP,vB).x), 0, 1); }`,
+    scale: `uniform sampler2D uT; uniform float v; void main(){ o = v*texture(uT,vUv); }`,
+  };
+  const vs = compile(gl.VERTEX_SHADER, V), P = {};
+  for (const [k, body] of Object.entries(F)) {
+    const p = gl.createProgram(); gl.attachShader(p, vs);
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float; precision highp sampler2D; in vec2 vUv, vL, vR, vT, vB; out vec4 o;
+${body}`));
+    gl.bindAttribLocation(p, 0, 'aPos'); gl.linkProgram(p);
+    const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name; u[nm] = gl.getUniformLocation(p, nm); }
+    P[k] = { p, u };
+  }
+  function fbo(w, h) {
+    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(x => gl.texParameteri(gl.TEXTURE_2D, x, gl.LINEAR));
+    [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(x => gl.texParameteri(gl.TEXTURE_2D, x, gl.CLAMP_TO_EDGE));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    return { tex, fb, w, h, tx: [1 / w, 1 / h] };
+  }
+  const dbl = (w, h) => { let a = fbo(w, h), b = fbo(w, h); return { get r() { return a; }, get w() { return b; }, swap() { [a, b] = [b, a]; } }; };
+  const size = base => { const asp = cv.width / cv.height; return [Math.round(base * asp), base]; };
+  let vel, dye, prs, dv, cr;
+  function init() { const [sw, sh] = size(FLUID.SIM), [dw, dh] = size(FLUID.DYE);
+    vel = dbl(sw, sh); prs = dbl(sw, sh); dv = fbo(sw, sh); cr = fbo(sw, sh); dye = dbl(dw, dh); }
+  init(); addEventListener('resize', init);
+  let unit = 0;
+  const bind = (loc, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(loc, unit); unit++; };
+  function run(name, target, set) { const { p, u } = P[name]; gl.useProgram(p); unit = 0;
+    gl.uniform2f(u.texel, target.tx[0], target.tx[1]); set(u);
+    gl.viewport(0, 0, target.w, target.h); gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  function splat(x, y, dx, dy, c, rMul = 1) {
+    const asp = cv.width / cv.height, rad = FLUID.RADIUS / 100 * rMul * asp;
+    run('splat', vel.w, u => { bind(u.uT, vel.r.tex); gl.uniform1f(u.aspect, asp); gl.uniform2f(u.point, x, y); gl.uniform3f(u.color, dx, dy, 0); gl.uniform1f(u.radius, rad); }); vel.swap();
+    run('splat', dye.w, u => { bind(u.uT, dye.r.tex); gl.uniform1f(u.aspect, asp); gl.uniform2f(u.point, x, y); gl.uniform3f(u.color, ...c); gl.uniform1f(u.radius, rad); }); dye.swap();
+  }
+  function step(dt) {
+    run('curl', cr, u => bind(u.uV, vel.r.tex));
+    run('vort', vel.w, u => { bind(u.uV, vel.r.tex); bind(u.uC, cr.tex); gl.uniform1f(u.curl, FLUID.SWIRL); gl.uniform1f(u.dt, dt); }); vel.swap();
+    run('div', dv, u => bind(u.uV, vel.r.tex));
+    run('scale', prs.w, u => { bind(u.uT, prs.r.tex); gl.uniform1f(u.v, 0.8); }); prs.swap();
+    for (let i = 0; i < 16; i++) { run('pres', prs.w, u => { bind(u.uP, prs.r.tex); bind(u.uD, dv.tex); }); prs.swap(); }
+    run('grad', vel.w, u => { bind(u.uP, prs.r.tex); bind(u.uV, vel.r.tex); }); vel.swap();
+    const vt = vel.r.tx;
+    run('advect', vel.w, u => { bind(u.uV, vel.r.tex); bind(u.uS, vel.r.tex); gl.uniform2f(u.vt, vt[0], vt[1]); gl.uniform1f(u.dt, dt); gl.uniform1f(u.fade, FLUID.VEL_FADE); }); vel.swap();
+    run('advect', dye.w, u => { bind(u.uV, vel.r.tex); bind(u.uS, dye.r.tex); gl.uniform2f(u.vt, vt[0], vt[1]); gl.uniform1f(u.dt, dt); gl.uniform1f(u.fade, FLUID.DYE_FADE); }); dye.swap();
+  }
+  let lastBeatSeen = 0;
+  return {
+    get tex() { return dye.r.tex; },
+    reset: init,
+    update(dt, colors, playing) {
+      const [cm, cg, cs] = colors, cx = 0.5, cy = 0.47;
+      // three pour points circle the aura; they speed up with the mood and the bass
+      const n = 3, rad = 0.2 + 0.06 * A.bass, amt = FLUID.POUR * (playing ? 0.6 + A.level : 0.35) * Math.min(1, dt * 60);   // same amount per second at any frame rate
+      for (let i = 0; i < n; i++) {
+        const ang = mt * 0.7 + i * Math.PI * 2 / n, x = cx + Math.cos(ang) * rad * (cv.height / cv.width), y = cy + Math.sin(ang) * rad;
+        const force = 420 * (0.5 + A.bass + mJitter * 0.6);
+        const col = [cm, cg, cs][i].map(v => v * amt);
+        splat(x, y, -Math.sin(ang) * force, Math.cos(ang) * force, col, 1);
+      }
+      // every beat: the liquid splashes outward from the center
+      if (A.lastBeat !== lastBeatSeen && playing) {
+        lastBeatSeen = A.lastBeat;
+        const k = 5 + Math.round(3 * mJitter), power = FLUID.SPLASH * (0.6 + A.bass);
+        for (let i = 0; i < k; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          splat(cx, cy, Math.cos(ang) * power, Math.sin(ang) * power, (i % 2 ? cg : cm).map(v => v * 0.12), 1.6);
+        }
+      }
+      step(Math.min(dt, 1 / 30));
+    },
+  };
+})();
+
+/* =========================================================
+   TIMER + MOOD COLOR
+   ========================================================= */
+let running = false, elapsed = 0, lastTs = 0, speed = 1, finished = false, minuteIdx = -1;
+let from = AURAS.indigo, to = AURAS.indigo, blend = 1, flash = 0, quoteTimer = null, auraName = 'indigo';
+let mt = 0, mSpeed = 0.65, mSparkle = 1, mJitter = 0;   // mood motion: speed, sparkle, restlessness
+const quoteEl = $('quote');
+function showQuote(text) {
+  clearTimeout(quoteTimer); quoteEl.classList.remove('show', 'flash');
+  setTimeout(() => { quoteEl.textContent = text; void quoteEl.offsetWidth; quoteEl.classList.add('show', 'flash');
+    quoteTimer = setTimeout(() => quoteEl.classList.remove('show'), QUOTE_SECONDS * 1000); }, 350);
+}
+const rgbHex = c => '#' + c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+function colorsNow() { const e = ease(Math.min(1, blend)); return ['main','glow','spark'].map(k => mix(hexToRgb(from[k]), hexToRgb(to[k]), e)); }
+
+/* =========================================================
+   CLOCK MODE (default): the time of day picks the color, two hours each,
+   following the traditional 24-hour body clock. Each window has its own
+   mood word and quote.
+   ========================================================= */
+const CLOCK = [
+  // start hour, mood word, colors, quote
+  { from: 23, key: 'c23', meaning: 'forgiveness',     main: '#2FA59B', glow: '#7FD9CF', spark: '#D9FFF8', quote: 'Let today be finished. Tomorrow gets a clean page.' },
+  { from: 1,  key: 'c01', meaning: 'patience',        main: '#3E9E5C', glow: '#8FD6A5', spark: '#E0FFE9', quote: 'Some things grow best in the dark.' },
+  { from: 3,  key: 'c03', meaning: 'letting go',      main: '#7DBB4A', glow: '#C6E98F', spark: '#F3FFE0', quote: 'Breathe out what you don’t need to carry.' },
+  { from: 5,  key: 'c05', meaning: 'flexibility',     main: '#D4D63A', glow: '#F1F08A', spark: '#FFFEE0', quote: 'Bend with the morning. You don’t have to force it.' },
+  { from: 7,  key: 'c07', meaning: 'groundedness',    main: '#F2B23A', glow: '#FFD98A', spark: '#FFF4D6', quote: 'Plant your feet. Start where you are.' },
+  { from: 9,  key: 'c09', meaning: 'self-worth',      main: '#F07E2B', glow: '#FFB36B', spark: '#FFE6CF', quote: 'You are worth the care you give everyone else.' },
+  { from: 11, key: 'c11', meaning: 'love',            main: '#E23A3A', glow: '#FF7A6A', spark: '#FFD6D0', quote: 'Lead with your heart. It knows the way back.' },
+  { from: 13, key: 'c13', meaning: 'clarity',         main: '#EC5F9C', glow: '#FFA3C8', spark: '#FFE3EF', quote: 'Keep what matters. Let the rest pass through.' },
+  { from: 15, key: 'c15', meaning: 'courage',         main: '#C9417A', glow: '#F28AB4', spark: '#FFDCEB', quote: 'Feel it fully. Then keep going.' },
+  { from: 17, key: 'c17', meaning: 'inner security',  main: '#9271C8', glow: '#C3A9F0', spark: '#F0E6FF', quote: 'You are already enough to rest.' },
+  { from: 19, key: 'c19', meaning: 'connection',      main: '#5E6AD0', glow: '#9EA7F5', spark: '#E4E7FF', quote: 'Let someone in tonight.' },
+  { from: 21, key: 'c21', meaning: 'calm',            main: '#5C8FDB', glow: '#9EC2F5', spark: '#E2EEFF', quote: 'Slow down. The day did its part.' },
+];
+CLOCK.forEach(c => AURAS[c.key] = { ...c, speed: 0.6, sparkle: 1, jitter: 0 });
+const CLOCK_SIZE = 3.3;   // how big the glow gets in clock mode (music mode = 1)
+let mode = 'clock', clockKey = null, auraScale = CLOCK_SIZE;
+function windowFor(h) { return CLOCK.find(c => { const end = (c.from + 2) % 24; return c.from < end ? h >= c.from && h < end : h >= c.from || h < end; }); }
+const hr12 = h => ((h + 11) % 12) + 1, ampm = h => (h % 24) < 12 ? 'AM' : 'PM';
+/* demo: shift the clock to any time of day (slider or ←/→ keys); "Live" returns to the real time */
+let timeOffset = 0;   // minutes added to the real time
+const clockNow = () => new Date(Date.now() + timeOffset * 60000);
+function setDemoMinutes(total) {
+  const d = new Date(); const real = d.getHours() * 60 + d.getMinutes();
+  timeOffset = ((total - real) % 1440 + 1440) % 1440;
+  if (mode !== 'clock') setMode('clock');
+}
+function updateClock() {
+  const d = clockNow(), h = d.getHours(), m = d.getMinutes();
+  const sl = $('timeSlider'); if (sl && document.activeElement !== sl) sl.value = h * 60 + m;
+  $('cTime').innerHTML = hr12(h) + ':' + String(m).padStart(2, '0') + '<small>' + ampm(h) + '</small>';
+  const w = windowFor(h);
+  if (w.key !== clockKey && mode === 'clock') {
+    clockKey = w.key; setAura(w.key, false); radial = true; flash = 0;
+    $('cRange').textContent = hr12(w.from) + ' ' + ampm(w.from) + ' – ' + hr12(w.from + 2) + ' ' + ampm(w.from + 2);
+    $('cQuote').style.opacity = 0; setTimeout(() => { $('cQuote').textContent = w.quote; $('cQuote').style.opacity = 1; }, 500);
+  }
+}
+let radial = false;
+function setMode(m) {
+  mode = m; document.body.classList.toggle('mode-clock', m === 'clock'); document.body.classList.toggle('mode-music', m === 'music');
+  if (m === 'clock') { if (running) toggle(); clockKey = null; updateClock(); }
+}
+
+function setAura(name, withQuote) {
+  if (typeof radial !== 'undefined') radial = (typeof mode !== 'undefined' && mode === 'clock');
+  const [m, g, s] = colorsNow(); from = { main: rgbHex(m), glow: rgbHex(g), spark: rgbHex(s) };
+  auraName = name; to = AURAS[name]; blend = 0; flash = 1;
+  if (SHOW_MOOD) $('moodWord').textContent = to.meaning;          // top of the screen: Mood / joy
+  // quotes removed: the color change and the flash carry the mood on their own
+}
+function setup() {   // restart the playlist from the first song
+  running = false; elapsed = 0; minuteIdx = -1; if (typeof fluid !== 'undefined' && fluid) fluid.reset();
+  pauseAudio(); if (audioEl) { audioEl.removeAttribute('src'); audioEl.load(); } track = -1;
+  quoteEl.classList.remove('show'); $('startBtn').textContent = 'Play';
+  if (playlist.length) { showTrackInfo(0); if (playlist[0].mood && mode === 'music') setAura(playlist[0].mood, false); }
+  $('pFill').style.width = '0%'; $('pPP').innerHTML = '&#9654;';
+  const t0 = PLAYLIST_DEMO[0]; $('pCur').textContent = fmt(t0.start); $('pLeft').textContent = '-' + fmt(t0.length - t0.start);
+  $('pFill').style.width = (t0.start / t0.length * 100) + '%';
+}
+
+function frame(ts) {
+  const now = ts / 1000, dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.05) : 0; lastTs = ts;
+  analyse(now); updatePlayer();
+  if (mode === 'clock') {
+    updateClock();
+    A.bass = 0.12 + 0.08 * Math.sin(now * 0.9); A.level = 0.45 + 0.15 * Math.sin(now * 0.5);   // slow breathing
+    for (let i = 0; i < 24; i++) A.spec[i] = 0.15 + 0.1 * Math.sin(now * 0.7 + i * 0.6);
+  }
+  auraScale += ((mode === 'clock' ? CLOCK_SIZE : 1) - auraScale) * Math.min(1, dt * 1.2);
+  // songs without a mood tag (ones you add yourself): read the mood from the sound every 45 s
+  if (running && !(playlist[track] && playlist[track].mood)) {
+    elapsed += dt; const m = Math.floor((elapsed - 3) / 45);
+    if (elapsed > 3 && m !== minuteIdx) { minuteIdx = m; setAura(moodToAura(A.energyLong, A.brightLong), true); }
+  }
+  blend = Math.min(1, blend + dt / (radial ? 5 : 4)); flash = Math.max(0, flash - dt * 0.8);
+  const k = Math.min(1, dt * 0.8);
+  mSpeed += ((to.speed || 1) - mSpeed) * k; mSparkle += ((to.sparkle || 1) - mSparkle) * k; mJitter += ((to.jitter || 0) - mJitter) * k;
+  mt += dt * mSpeed;
+
+  const [cm, cg, cs] = colorsNow();
+  if (fluid) fluid.update(dt, [cm, cg, cs], running);
+  gl.useProgram(prog); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  if (fluid) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fluid.tex); }
+  gl.uniform1i(U.uDye, 0); gl.uniform1f(U.useDye, fluid ? 1 : 0);
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.uniform2f(U.res, cv.width, cv.height); gl.uniform1f(U.t, now); gl.uniform1f(U.flash, flash);
+  gl.uniform1f(U.pulse, A.pulse); gl.uniform1f(U.bass, A.bass); gl.uniform1f(U.mid, A.mid); gl.uniform1f(U.treble, A.treble); gl.uniform1f(U.level, Math.min(1, A.level));
+  if (radial) {        // clock mode: radial push from the center
+    const e = (1 - Math.cos(Math.PI * Math.min(1, blend))) / 2, o = ['main','glow','spark'].map(k => hexToRgb(from[k])), n = ['main','glow','spark'].map(k => hexToRgb(to[k]));
+    gl.uniform3f(U.oMain, ...o[0]); gl.uniform3f(U.oGlow, ...o[1]); gl.uniform3f(U.oSpark, ...o[2]);
+    gl.uniform3f(U.nMain, ...n[0]); gl.uniform3f(U.nGlow, ...n[1]); gl.uniform3f(U.nSpark, ...n[2]);
+    gl.uniform1f(U.reveal, blend >= 1 ? 9 : -0.3 + e * 2.3);
+  } else {
+    gl.uniform3f(U.oMain, ...cm); gl.uniform3f(U.oGlow, ...cg); gl.uniform3f(U.oSpark, ...cs);
+    gl.uniform3f(U.nMain, ...cm); gl.uniform3f(U.nGlow, ...cg); gl.uniform3f(U.nSpark, ...cs);
+    gl.uniform1f(U.reveal, 9);
+  }
+  gl.uniform1fv(U.spec, A.spec); gl.uniform1fv(U.beats, A.beats);
+  gl.uniform1f(U.mt, mt); gl.uniform1f(U.sparkle, mSparkle); gl.uniform1f(U.jitter, mJitter); gl.uniform1f(U.scale, auraScale);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  requestAnimationFrame(frame);
+}
+
+/* ---------- controls ---------- */
+function toggle() {
+  if (mode === 'clock' && !running) { mode = 'music'; document.body.classList.remove('mode-clock'); document.body.classList.add('mode-music'); }
+  running = !running;
+  if (running) { resumeAudio(); const t = playlist[Math.max(track, 0)]; if (t && t.mood && track < 0) setAura(t.mood, false); } else pauseAudio();
+  $('startBtn').textContent = running ? 'Pause' : 'Play';
+}
+$('startBtn').onclick = toggle; screenEl.onclick = toggle; $('resetBtn').onclick = setup;
+$('loadBtn').onclick = () => $('files').click();
+$('files').onchange = e => addFiles(e.target.files);
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('dragging'); });
+addEventListener('dragleave', e => { if (e.target === document.querySelector('.drop')) document.body.classList.remove('dragging'); });
+addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('dragging'); addFiles(e.dataTransfer.files); });
+addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  if (e.key === 'r' || e.key === 'R') setup();
+  if (e.key === 'c' || e.key === 'C') setMode('clock');
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {          // jump to the next / previous 2-hour window
+    e.preventDefault(); const d = clockNow(), cur = d.getHours() * 60 + d.getMinutes();
+    const w = windowFor(d.getHours()), start = w.from * 60;
+    const target = e.key === 'ArrowRight' ? start + 120 + 15 : start - 120 + 15;
+    setDemoMinutes(((target % 1440) + 1440) % 1440);
+  }
+  if (e.key === 'n' || e.key === 'N') { if (!running) toggle(); playTrack(track + 1); }
+  if (e.key === 'p' || e.key === 'P') { if (!running) toggle(); playTrack(track - 1); }
+  if (e.key === 'f' || e.key === 'F') { speed = speed === 1 ? 10 : speed === 10 ? 60 : 1;
+    $('hint').textContent = 'load or drop songs \u00B7 tap screen or space to start \u00B7 N next song \u00B7 F speed ' + speed + '×'; }
+});
+setAura('indigo', false); $('nowSub').innerHTML = '<span class="dot"></span>Spotify';
+$('player').onclick = e => e.stopPropagation();       // tapping the controls doesn't also toggle play
+$('pPP').onclick = toggle;
+$('pNext').onclick = () => { if (!running) toggle(); playTrack(track + 1); };
+$('pPrev').onclick = () => { if (!running) toggle(); playTrack(track - 1); };
+$('pTrack').onclick = e => {                           // tap the bar to jump within the song
+  if (!audioEl || !audioEl.duration) return; const r = e.currentTarget.getBoundingClientRect();
+  audioEl.currentTime = (e.clientX - r.left) / r.width * audioEl.duration; };
+$('clockBtn').onclick = () => setMode('clock');
+$('timeSlider').oninput = e => setDemoMinutes(+e.target.value);
+$('liveBtn').onclick = () => { timeOffset = 0; setMode('clock'); };
+loadBuiltIn(); setup(); setMode('clock'); blend = 1; flash = 0;   // open straight on the current time's color
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
