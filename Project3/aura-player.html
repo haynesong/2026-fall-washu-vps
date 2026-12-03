@@ -288,6 +288,10 @@
   .mode-music .p-art, .mode-music .p-fill { opacity: 0.9; }
   .mode-clock .c-time { color: rgba(255,248,242,0.88); }
   .mode-clock .c-quote { color: rgba(255,248,242,0.84); }
+
+  /* night mode: fully black & white in both views */
+  .screen canvas { transition: filter 1.2s ease; }
+  body.night .screen canvas { filter: grayscale(1); }
 </style>
 </head>
 <body>
