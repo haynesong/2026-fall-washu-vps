@@ -106,7 +106,9 @@
     transition: opacity 1.2s ease; }
   .mode-music .clock { opacity: 0; }
   .mode-clock .player { opacity: 0; pointer-events: none; }
-  .player { transition: opacity 1s ease; }
+  .player { transition: opacity 1s ease, filter 1s ease; }
+  .p-art, .top-label, .clock { transition: filter 1s ease, opacity 1s ease; }
+  body.night .player, body.night .top-label, body.night .clock { filter: grayscale(1) brightness(0.88); }
   .player { position: absolute; left: 11cqw; right: 6cqw; bottom: 6cqh; z-index: 4; cursor: default;
     display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; gap: 1.6cqh 2.6cqh; align-items: center; }
   .p-art { grid-row: 1; width: 13cqh; height: 13cqh; border-radius: 1.6cqh; box-shadow: 0 1.5cqh 4cqh rgba(0,0,0,0.45);
@@ -127,6 +129,26 @@
   .drop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     background: rgba(20,10,40,0.6); color: #fff; font-size: 22px; z-index: 50; }
   body.dragging .drop { display: flex; }
+
+  /* music mode: the time stays, moves up and gets smaller; the quote follows the song's mood;
+     the player becomes a slim bar at the bottom (iOS Now Playing style) */
+  .clock { transition: opacity 1s ease, filter 1s ease, padding 1s ease; }
+  .c-time, .c-time small, .c-quote { transition: font-size 1s ease, margin 1s ease, opacity 1.2s ease; }
+  .mode-music .clock { opacity: 1; justify-content: flex-start; padding-top: 12cqh; }
+  .mode-music .c-time { font-size: 19cqh; }
+  .mode-music .c-time small { font-size: 6cqh; }
+  .mode-music .c-quote { margin-top: 3cqh; font-size: 3.8cqh; max-width: 56cqw; font-weight: 400; color: rgba(255,255,255,0.92); }
+
+  .player { left: 13cqw; right: 9cqw; bottom: 7cqh; gap: 1.4cqh 2.2cqh; }
+  .p-art { width: 9cqh; height: 9cqh; border-radius: 1.2cqh; box-shadow: 0 1cqh 3cqh rgba(0,0,0,0.35); }
+  .p-title { font-size: 3.4cqh; font-weight: 600; letter-spacing: -0.005em; }
+  .p-artist { font-size: 2.6cqh; margin-top: 0.3cqh; color: rgba(255,255,255,0.65); }
+  .p-mood { font-size: 2.1cqh; margin-top: 0.4cqh; color: rgba(255,255,255,0.5); }
+  .p-ctrls { gap: 3.6cqh; }
+  .p-ctrls button { font-size: 3.2cqh; opacity: 0.85; }
+  .p-ctrls .pp { width: 6.4cqh; height: 6.4cqh; font-size: 2.4cqh; }
+  .p-bar { font-size: 2cqh; gap: 1.6cqh; color: rgba(255,255,255,0.55); }
+  .p-track { height: 0.6cqh; background: rgba(255,255,255,0.2); }
 </style>
 </head>
 <body>
@@ -153,7 +175,7 @@
     <p class="quote" id="quote" hidden></p>
     <div class="clock" id="clock">
       <div class="c-time" id="cTime">12:00<small id="cAmPm">PM</small></div>
-      <div class="c-range" id="cRange">11 AM – 1 PM</div>
+      <div class="c-range" id="cRange" hidden></div>
       <div class="c-quote" id="cQuote"></div>
     </div>
     <div class="player" id="player">
@@ -176,6 +198,7 @@
 
 <div class="controls">
   <button id="clockBtn">Clock</button>
+  <button id="nightBtn">Night</button>
   <span class="demo-time"><label for="timeSlider">Demo time</label>
     <input type="range" id="timeSlider" min="0" max="1439" step="1" value="0">
     <button id="liveBtn">Live</button></span>
@@ -183,7 +206,7 @@
   <button id="resetBtn">Restart</button>
   <button id="loadBtn">Add songs</button>
   <input type="file" id="files" accept="audio/*" multiple hidden>
-  <span class="hint" id="hint">←/→ change time · space play music · C clock · N/P songs</span>
+  <span class="hint" id="hint">←/→ time · space music · C clock · M night · N/P songs</span>
 </div>
 <div class="drop">Drop songs to add them to the playlist</div>
 
@@ -373,7 +396,7 @@ resize(); addEventListener('resize', resize);
 const FRAG = `precision highp float;
 uniform vec2 res; uniform float t, flash, pulse, bass, mid, treble, level;
 uniform vec3 nMain, nGlow, nSpark, oMain, oGlow, oSpark; uniform float reveal; uniform float spec[24]; uniform float beats[6]; uniform float mt, sparkle, jitter;
-uniform sampler2D uDye; uniform float useDye; uniform float scale;
+uniform sampler2D uDye; uniform float useDye; uniform float scale; uniform float night;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
@@ -446,6 +469,10 @@ void main(){
   col *= 1. + jitter * 0.07 * sin(t*21.) * pulse;                               // angry flicker on the beat
   col *= smoothstep(1.35, 0.35, length((uv - 0.5)*vec2(1.25, 1.6)));
   col = col / (1. + 0.6*max(max(col.r, col.g), col.b));
+  // night mode: monochrome, dimmer, a touch more contrast
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  vec3 mono = vec3(pow(lum, 1.15) * 0.85);
+  col = mix(col, mono, night);
   gl_FragColor = vec4(pow(col, vec3(0.92)), 1.);
 }`;
 const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }`;
@@ -456,7 +483,7 @@ gl.bindAttribLocation(prog, 0, 'p'); gl.linkProgram(prog); gl.useProgram(prog);
 gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
 const quadBuf = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
 gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-const U = {}; ['res','t','flash','pulse','bass','mid','treble','level','nMain','nGlow','nSpark','oMain','oGlow','oSpark','reveal','spec','beats','mt','sparkle','jitter','uDye','useDye','scale'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+const U = {}; ['res','t','flash','pulse','bass','mid','treble','level','nMain','nGlow','nSpark','oMain','oGlow','oSpark','reveal','spec','beats','mt','sparkle','jitter','uDye','useDye','scale','night'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
 
 
 /* =========================================================
@@ -620,7 +647,11 @@ function updateClock() {
     $('cQuote').style.opacity = 0; setTimeout(() => { $('cQuote').textContent = w.quote; $('cQuote').style.opacity = 1; }, 500);
   }
 }
-let radial = false;
+let radial = false, nightMode = false, nightAmt = 0;
+function setNight(on) {
+  nightMode = on; document.body.classList.toggle('night', on);
+  $('nightBtn').textContent = on ? 'Day' : 'Night';
+}
 function setMode(m) {
   mode = m; document.body.classList.toggle('mode-clock', m === 'clock'); document.body.classList.toggle('mode-music', m === 'music');
   if (m === 'clock') { if (running) toggle(); clockKey = null; updateClock(); }
@@ -631,7 +662,10 @@ function setAura(name, withQuote) {
   const [m, g, s] = colorsNow(); from = { main: rgbHex(m), glow: rgbHex(g), spark: rgbHex(s) };
   auraName = name; to = AURAS[name]; blend = 0; flash = 1;
   if (SHOW_MOOD) $('moodWord').textContent = to.meaning;          // top of the screen: Mood / joy
-  // quotes removed: the color change and the flash carry the mood on their own
+  if (to.quote && $('cQuote').dataset.q !== to.quote) {        // quote follows the aura (clock window or song mood)
+    const qEl = $('cQuote'); qEl.dataset.q = to.quote; qEl.style.opacity = 0;
+    setTimeout(() => { qEl.textContent = to.quote; qEl.style.opacity = 1; }, 500);
+  }
 }
 function setup() {   // restart the playlist from the first song
   running = false; elapsed = 0; minuteIdx = -1; if (typeof fluid !== 'undefined' && fluid) fluid.reset();
@@ -646,6 +680,7 @@ function setup() {   // restart the playlist from the first song
 function frame(ts) {
   const now = ts / 1000, dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.05) : 0; lastTs = ts;
   analyse(now); updatePlayer();
+  if (mode !== 'clock') { const d = clockNow(), h = d.getHours(); $('cTime').innerHTML = hr12(h) + ':' + String(d.getMinutes()).padStart(2, '0') + '<small>' + ampm(h) + '</small>'; }
   if (mode === 'clock') {
     updateClock();
     A.bass = 0.12 + 0.08 * Math.sin(now * 0.9); A.level = 0.45 + 0.15 * Math.sin(now * 0.5);   // slow breathing
@@ -683,6 +718,7 @@ function frame(ts) {
   }
   gl.uniform1fv(U.spec, A.spec); gl.uniform1fv(U.beats, A.beats);
   gl.uniform1f(U.mt, mt); gl.uniform1f(U.sparkle, mSparkle); gl.uniform1f(U.jitter, mJitter); gl.uniform1f(U.scale, auraScale);
+  nightAmt += ((nightMode ? 1 : 0) - nightAmt) * Math.min(1, dt * 2); gl.uniform1f(U.night, nightAmt);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
   requestAnimationFrame(frame);
@@ -705,6 +741,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); toggle(); }
   if (e.key === 'r' || e.key === 'R') setup();
   if (e.key === 'c' || e.key === 'C') setMode('clock');
+  if (e.key === 'm' || e.key === 'M') setNight(!nightMode);
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {          // jump to the next / previous 2-hour window
     e.preventDefault(); const d = clockNow(), cur = d.getHours() * 60 + d.getMinutes();
     const w = windowFor(d.getHours()), start = w.from * 60;
@@ -725,6 +762,7 @@ $('pTrack').onclick = e => {                           // tap the bar to jump wi
   if (!audioEl || !audioEl.duration) return; const r = e.currentTarget.getBoundingClientRect();
   audioEl.currentTime = (e.clientX - r.left) / r.width * audioEl.duration; };
 $('clockBtn').onclick = () => setMode('clock');
+$('nightBtn').onclick = () => setNight(!nightMode);
 $('timeSlider').oninput = e => setDemoMinutes(+e.target.value);
 $('liveBtn').onclick = () => { timeOffset = 0; setMode('clock'); };
 loadBuiltIn(); setup(); setMode('clock'); blend = 1; flash = 0;   // open straight on the current time's color
