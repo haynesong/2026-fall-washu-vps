@@ -108,7 +108,6 @@
   .mode-clock .player { opacity: 0; pointer-events: none; }
   .player { transition: opacity 1s ease, filter 1s ease; }
   .p-art, .top-label, .clock { transition: filter 1s ease, opacity 1s ease; }
-  body.night .player, body.night .top-label, body.night .clock { filter: grayscale(1) brightness(0.88); }
   .player { position: absolute; left: 11cqw; right: 6cqw; bottom: 6cqh; z-index: 4; cursor: default;
     display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; gap: 1.6cqh 2.6cqh; align-items: center; }
   .p-art { grid-row: 1; width: 13cqh; height: 13cqh; border-radius: 1.6cqh; box-shadow: 0 1.5cqh 4cqh rgba(0,0,0,0.45);
@@ -161,7 +160,6 @@
   .mode-music .top-label.mood { text-align: left; padding-left: 12cqw; }
   .mode-music .player { left: 12cqw; right: 50cqw; bottom: 8cqh; grid-template-columns: auto 1fr auto; }
   .mode-music .p-mood { display: none; }
-  body.night .mode-music .c-time, body.night.mode-music .c-time { color: #fff; }
 
 
   /* alignment: AM/PM hangs outside so the digits themselves are centered;
@@ -289,9 +287,10 @@
   .mode-clock .c-time { color: rgba(255,248,242,0.88); }
   .mode-clock .c-quote { color: rgba(255,248,242,0.84); }
 
-  /* night mode: fully black & white in both views */
-  .screen canvas { transition: filter 1.2s ease; }
-  body.night .screen canvas { filter: grayscale(1); }
+
+  /* night mode: same colors, everything dimmer */
+  body.night .clock, body.night .top-label { opacity: 0.55; }
+  body.night.mode-music .player { opacity: 0.5; }
 </style>
 </head>
 <body>
@@ -614,10 +613,8 @@ void main(){
   col *= 1. + jitter * 0.07 * sin(t*21.) * pulse;                               // angry flicker on the beat
   col *= smoothstep(1.35, 0.35, length((uv - 0.5)*vec2(1.25, 1.6)));
   col = col / (1. + 0.6*max(max(col.r, col.g), col.b));
-  // night mode: monochrome, dimmer, a touch more contrast
-  float lum = dot(col, vec3(0.299, 0.587, 0.114));
-  vec3 mono = vec3(pow(lum, 1.15) * 0.85);
-  col = mix(col, mono, night);
+  // night mode: keep the colors, just dim the orb and light
+  col = mix(col, col * 0.42, night);
   gl_FragColor = vec4(pow(col, vec3(0.92)), 1.);
 }`;
 const VERT = `attribute vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }`;
